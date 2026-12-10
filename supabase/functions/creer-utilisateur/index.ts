@@ -1,28 +1,95 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+// ============================================================
+// CORS
+// ============================================================
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+// ============================================================
+// TYPES
+// ============================================================
+
+type CreateUserBody = {
+  email?: unknown;
+  password?: unknown;
+  nom?: unknown;
+  telephone?: unknown;
+  role?: unknown;
+  etablissement_id?: unknown;
+};
+
+// ============================================================
+// RÉPONSE JSON
+// ============================================================
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status = 200,
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+    },
+  });
 }
 
-Deno.serve(async (req) => {
+// ============================================================
+// EDGE FUNCTION
+// ============================================================
+
+Deno.serve(async (req: Request) => {
+  // OPTIONS
   if (req.method === "OPTIONS") {
     return new Response("ok", {
+      status: 200,
       headers: corsHeaders,
-    })
+    });
   }
 
+  // POST uniquement
+  if (req.method !== "POST") {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Méthode non autorisée.",
+      },
+      405,
+    );
+  }
+
+  let createdUserId: string | null = null;
+
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+    // ========================================================
+    // CONFIGURATION SUPABASE
+    // ========================================================
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get(
+      "SUPABASE_SERVICE_ROLE_KEY",
+    );
 
     if (!supabaseUrl || !serviceRoleKey) {
-      throw new Error("Configuration Supabase manquante.")
+      console.error("Configuration Supabase manquante.");
+
+      return jsonResponse(
+        {
+          success: false,
+          message: "Configuration Supabase manquante.",
+        },
+        500,
+      );
     }
 
-    // Client administrateur
-    // IMPORTANT : cette clé reste uniquement côté serveur.
     const supabaseAdmin = createClient(
       supabaseUrl,
       serviceRoleKey,
@@ -32,225 +99,319 @@ Deno.serve(async (req) => {
           persistSession: false,
         },
       },
-    )
+    );
 
-    // Vérifier la session de l'utilisateur qui appelle la fonction
-    const authHeader = req.headers.get("Authorization")
+    // ========================================================
+    // AUTHENTIFICATION
+    // ========================================================
 
-    if (!authHeader) {
-      throw new Error("Utilisateur non authentifié.")
+    const authHeader = req.headers.get("Authorization");
+
+    if (!authHeader?.toLowerCase().startsWith("bearer ")) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Utilisateur non authentifié.",
+        },
+        401,
+      );
     }
 
-    const token = authHeader.replace("Bearer ", "")
+    const token = authHeader.substring(7).trim();
+
+    if (!token) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Token d'authentification manquant.",
+        },
+        401,
+      );
+    }
 
     const {
       data: { user: currentUser },
-      error: currentUserError,
-    } = await supabaseAdmin.auth.getUser(token)
+      error: authError,
+    } = await supabaseAdmin.auth.getUser(token);
 
-    if (currentUserError || !currentUser) {
-      throw new Error("Session utilisateur invalide.")
+    if (authError || !currentUser) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Session utilisateur invalide.",
+        },
+        401,
+      );
     }
 
-    // Récupérer les données envoyées par Users.tsx
-    const body = await req.json()
+    // ========================================================
+    // LECTURE DU BODY
+    // ========================================================
 
-    const {
-      email,
-      password,
-      nom,
-      telephone,
-      role,
-      etablissement_id,
-    } = body
+    let body: CreateUserBody;
 
-    // Vérifications
+    try {
+      body = await req.json() as CreateUserBody;
+    } catch {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Les données envoyées sont invalides.",
+        },
+        400,
+      );
+    }
+
+    // ========================================================
+    // RÉCUPÉRATION DES DONNÉES
+    // ========================================================
+
+    const email =
+      typeof body.email === "string"
+        ? body.email.trim().toLowerCase()
+        : "";
+
+    const password =
+      typeof body.password === "string"
+        ? body.password
+        : "";
+
+    const nom =
+      typeof body.nom === "string"
+        ? body.nom.trim()
+        : "";
+
+    const telephone =
+      typeof body.telephone === "string"
+        ? body.telephone.trim()
+        : "";
+
+    const role =
+      typeof body.role === "string"
+        ? body.role.trim().toLowerCase()
+        : "";
+
+    const etablissementId =
+      typeof body.etablissement_id === "string"
+        ? body.etablissement_id.trim()
+        : "";
+
+    // ========================================================
+    // VALIDATION
+    // ========================================================
+
     if (
       !email ||
       !password ||
       !nom ||
       !role ||
-      !etablissement_id
+      !etablissementId
     ) {
-      throw new Error(
-        "Tous les champs obligatoires doivent être renseignés.",
-      )
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Tous les champs obligatoires doivent être renseignés.",
+        },
+        400,
+      );
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(email)) {
+      return jsonResponse(
+        {
+          success: false,
+          message: "Adresse email invalide.",
+        },
+        400,
+      );
+    }
+
+    if (password.length < 6) {
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Le mot de passe doit contenir au moins 6 caractères.",
+        },
+        400,
+      );
     }
 
     if (role !== "gerant" && role !== "employe") {
-      throw new Error("Rôle invalide.")
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Rôle invalide. Les rôles autorisés sont : gerant ou employe.",
+        },
+        400,
+      );
     }
 
-    if (String(password).length < 6) {
-      throw new Error(
-        "Le mot de passe doit contenir au moins 6 caractères.",
-      )
-    }
+    // ========================================================
+    // VÉRIFICATION DES DROITS ADMINISTRATEUR
+    // ========================================================
 
-    // Vérifier que l'utilisateur connecté est ADMIN
-    // de cet établissement
     const {
       data: adminProfile,
       error: adminError,
     } = await supabaseAdmin
       .from("profils")
-      .select(
-        "id, etablissement_id, role, actif",
-      )
+      .select("id, etablissement_id, role, actif")
       .eq("id", currentUser.id)
-      .eq("etablissement_id", etablissement_id)
+      .eq("etablissement_id", etablissementId)
       .eq("role", "admin")
       .eq("actif", true)
-      .maybeSingle()
+      .maybeSingle();
 
     if (adminError) {
       console.error(
-        "Erreur vérification admin :",
+        "Erreur vérification administrateur:",
         adminError,
-      )
+      );
 
-      throw new Error(
-        "Impossible de vérifier les droits administrateur.",
-      )
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Impossible de vérifier les droits administrateur.",
+        },
+        500,
+      );
     }
 
     if (!adminProfile) {
-      throw new Error(
-        "Accès refusé : administrateur requis.",
-      )
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Accès refusé : administrateur de cet établissement requis.",
+        },
+        403,
+      );
     }
 
-    // Normaliser l'adresse email
-    const normalizedEmail = String(email)
-      .trim()
-      .toLowerCase()
+    // ========================================================
+    // CRÉATION DU COMPTE AUTH
+    // ========================================================
 
-    // Vérifier si l'email existe déjà
-    const {
-      data: existingUsers,
-      error: listUsersError,
-    } = await supabaseAdmin.auth.admin.listUsers()
-
-    if (listUsersError) {
-      throw new Error(
-        "Impossible de vérifier l'adresse email.",
-      )
-    }
-
-    const emailExists = existingUsers.users.some(
-      (user) =>
-        user.email?.toLowerCase() ===
-        normalizedEmail,
-    )
-
-    if (emailExists) {
-      throw new Error(
-        "Cet email existe déjà.",
-      )
-    }
-
-    // Créer le compte Auth
     const {
       data: authData,
-      error: authError,
+      error: createAuthError,
     } = await supabaseAdmin.auth.admin.createUser({
-      email: normalizedEmail,
-      password: String(password),
+      email,
+      password,
       email_confirm: true,
-
       user_metadata: {
-        nom: String(nom).trim(),
-        telephone: telephone
-          ? String(telephone).trim()
-          : "",
+        nom,
+        telephone: telephone || null,
+        role,
+        etablissement_id: etablissementId,
       },
-    })
+    });
 
-    if (authError || !authData.user) {
+    if (createAuthError || !authData.user) {
       console.error(
-        "Erreur création Auth :",
-        authError,
-      )
+        "Erreur création Auth:",
+        createAuthError,
+      );
 
-      throw new Error(
-        authError?.message ||
-          "Impossible de créer le compte utilisateur.",
-      )
+      const duplicate =
+        createAuthError?.code === "email_exists" ||
+        createAuthError?.message
+          ?.toLowerCase()
+          .includes("already");
+
+      return jsonResponse(
+        {
+          success: false,
+          message: duplicate
+            ? "Cet email existe déjà."
+            : createAuthError?.message ||
+              "Impossible de créer le compte utilisateur.",
+        },
+        duplicate ? 409 : 400,
+      );
     }
 
-    const newUser = authData.user
+    const newUser = authData.user;
+    createdUserId = newUser.id;
 
-    // Créer le profil correspondant
-    const {
-      error: profileError,
-    } = await supabaseAdmin
+    // ========================================================
+    // CRÉATION DU PROFIL
+    // ========================================================
+
+    const { error: profileError } = await supabaseAdmin
       .from("profils")
       .insert({
         id: newUser.id,
-        etablissement_id: etablissement_id,
-        nom: String(nom).trim(),
-        telephone: telephone
-          ? String(telephone).trim()
-          : null,
-        role: role,
+        etablissement_id: etablissementId,
+        nom,
+        telephone: telephone || null,
+        role,
         actif: true,
-      })
+      });
 
-    // Si la création du profil échoue,
-    // supprimer également le compte Auth
     if (profileError) {
       console.error(
-        "Erreur création profil :",
+        "Erreur création profil:",
         profileError,
-      )
+      );
 
-      await supabaseAdmin.auth.admin.deleteUser(
-        newUser.id,
-      )
+      // Suppression du compte Auth en cas d'échec
+      const { error: deleteError } =
+        await supabaseAdmin.auth.admin.deleteUser(
+          newUser.id,
+        );
 
-      throw new Error(
-        "Impossible de créer le profil : " +
-          profileError.message,
-      )
+      if (deleteError) {
+        console.error(
+          "Erreur suppression compte Auth:",
+          deleteError,
+        );
+      } else {
+        createdUserId = null;
+      }
+
+      return jsonResponse(
+        {
+          success: false,
+          message:
+            "Impossible de créer le profil utilisateur.",
+          details: profileError.message,
+        },
+        500,
+      );
     }
 
-    // Succès
-    return new Response(
-      JSON.stringify({
+    // Création terminée
+    createdUserId = null;
+
+    return jsonResponse(
+      {
         success: true,
         message: "Utilisateur créé avec succès.",
         user_id: newUser.id,
-        role: role,
-      }),
-      {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-        },
+        role,
+        etablissement_id: etablissementId,
       },
-    )
+      201,
+    );
   } catch (error) {
-    console.error(
-      "Erreur Edge Function :",
-      error,
-    )
+    console.error("Erreur Edge Function:", error);
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         success: false,
         message:
           error instanceof Error
             ? error.message
             : "Une erreur inattendue s'est produite.",
-      }),
-      {
-        status: 400,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-        },
       },
-    )
+      500,
+    );
   }
-})
+});

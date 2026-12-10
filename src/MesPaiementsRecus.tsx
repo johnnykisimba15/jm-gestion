@@ -66,6 +66,99 @@ function formatMoney(
   )} ${devise || "USD"}`
 }
 
+/** Convertit un nombre entier en toutes lettres (français). */
+function nombreEnLettres(valeur: number): string {
+  const n = Math.floor(Math.abs(Number(valeur) || 0))
+
+  const unites = [
+    "zéro", "un", "deux", "trois", "quatre", "cinq", "six",
+    "sept", "huit", "neuf", "dix", "onze", "douze",
+    "treize", "quatorze", "quinze", "seize",
+  ]
+
+  function moinsDeCent(nombre: number): string {
+    if (nombre <= 16) return unites[nombre]
+    if (nombre < 20) return `dix-${unites[nombre - 10]}`
+
+    const dizaines = [
+      "", "", "vingt", "trente", "quarante", "cinquante",
+      "soixante", "", "quatre-vingt", "",
+    ]
+    const dizaine = Math.floor(nombre / 10)
+    const unite = nombre % 10
+
+    if (dizaine === 7) {
+      return unite === 1
+        ? "soixante et onze"
+        : `soixante-${moinsDeCent(10 + unite)}`
+    }
+    if (dizaine === 9) return `quatre-vingt-${moinsDeCent(10 + unite)}`
+    if (dizaine === 8) {
+      return unite === 0 ? "quatre-vingts" : `quatre-vingt-${unites[unite]}`
+    }
+    if (unite === 0) return dizaines[dizaine]
+    if (unite === 1 && dizaine >= 2 && dizaine <= 6) {
+      return `${dizaines[dizaine]} et un`
+    }
+    return `${dizaines[dizaine]}-${unites[unite]}`
+  }
+
+  function moinsDeMille(nombre: number): string {
+    if (nombre < 100) return moinsDeCent(nombre)
+    const centaines = Math.floor(nombre / 100)
+    const reste = nombre % 100
+    const prefixe = centaines === 1 ? "cent" : `${unites[centaines]} cent`
+    if (reste === 0) return centaines > 1 ? `${prefixe}s` : prefixe
+    return `${prefixe} ${moinsDeCent(reste)}`
+  }
+
+  if (n < 1000) return moinsDeMille(n)
+  if (n < 1_000_000) {
+    const milliers = Math.floor(n / 1000)
+    const reste = n % 1000
+    const prefixe = milliers === 1 ? "mille" : `${moinsDeMille(milliers)} mille`
+    return reste ? `${prefixe} ${moinsDeMille(reste)}` : prefixe
+  }
+  if (n < 1_000_000_000) {
+    const millions = Math.floor(n / 1_000_000)
+    const reste = n % 1_000_000
+    const prefixe = `${moinsDeMille(millions)} million${millions > 1 ? "s" : ""}`
+    return reste ? `${prefixe} ${nombreEnLettres(reste)}` : prefixe
+  }
+  if (n < 1_000_000_000_000) {
+    const milliards = Math.floor(n / 1_000_000_000)
+    const reste = n % 1_000_000_000
+    const prefixe = `${moinsDeMille(milliards)} milliard${milliards > 1 ? "s" : ""}`
+    return reste ? `${prefixe} ${nombreEnLettres(reste)}` : prefixe
+  }
+  return String(n)
+}
+
+/** Formulation du montant en lettres selon la devise enregistrée. */
+function montantEnLettres(montant: number, devise: string): string {
+  const valeur = Math.max(0, Number(montant) || 0)
+  const entier = Math.floor(valeur)
+  const centimes = Math.round((valeur - entier) * 100)
+  const code = (devise || "USD").toUpperCase()
+
+  const unite = code === "CDF"
+    ? "franc congolais"
+    : code === "USD"
+      ? "dollar américain"
+      : code
+  const unitePluriel = code === "CDF"
+    ? "francs congolais"
+    : code === "USD"
+      ? "dollars américains"
+      : code
+
+  let resultat = `${nombreEnLettres(entier)} ${entier > 1 ? unitePluriel : unite}`
+  if (centimes > 0) {
+    resultat += ` et ${nombreEnLettres(centimes)} centime${centimes > 1 ? "s" : ""}`
+  }
+  return `${resultat} seulement`
+}
+
 function formatDate(date: string | null): string {
   if (!date) return "—"
 
@@ -488,6 +581,21 @@ export default function MesPaiementsRecus({
             font-weight: 800;
           }
 
+          .amount-words {
+            margin-top: 12px;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #374151;
+            font-style: italic;
+          }
+
+          .amount-words strong {
+            display: block;
+            margin-top: 4px;
+            color: #111827;
+            font-style: normal;
+          }
+
           .footer {
             padding: 20px 25px;
             background: #f9fafb;
@@ -623,6 +731,16 @@ export default function MesPaiementsRecus({
                     paiement.devise,
                   )
                 }
+              </div>
+
+              <div class="amount-words">
+                Arrêté le présent montant à la somme de :
+                <strong>${
+                  montantEnLettres(
+                    Number(paiement.montant),
+                    paiement.devise,
+                  )
+                }</strong>
               </div>
             </div>
 

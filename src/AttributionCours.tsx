@@ -1,6 +1,8 @@
+
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -89,10 +91,6 @@ type FormData = {
   remarque: string
 }
 
-// ============================================================
-// TYPES DES RELATIONS SUPABASE
-// ============================================================
-
 type EnseignantRelation = {
   nom: string
   postnom: string | null
@@ -167,9 +165,9 @@ const emptyForm: FormData = {
   enseignantId: "",
   matiereId: "",
   classeId: "",
-  anneeScolaire: "",
-  coefficient: "1",
-  volumeHoraire: "2",
+  anneeScolaire: "2026-2027",
+  coefficient: "",
+  volumeHoraire: "",
   remarque: "",
 }
 
@@ -202,34 +200,54 @@ export default function AttributionCours({
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
 
+  const messageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   // ==========================================================
   // CHARGEMENT INITIAL
   // ==========================================================
 
   useEffect(() => {
     void chargerDonnees()
+
+    return () => {
+      if (messageTimerRef.current !== null) {
+        clearTimeout(messageTimerRef.current)
+      }
+    }
   }, [establishmentId])
 
   async function chargerDonnees() {
-    try {
-      setLoading(true)
-      setError("")
+    setLoading(true)
+    setError("")
 
-      await Promise.all([
-        chargerEnseignants(),
-        chargerMatieres(),
-        chargerClasses(),
-        chargerAttributions(),
-      ])
-    } catch (err) {
-      console.error(err)
+    const resultats = await Promise.allSettled([
+      chargerEnseignants(),
+      chargerMatieres(),
+      chargerClasses(),
+      chargerAttributions(),
+    ])
 
+    const noms = ["enseignants", "matières", "classes", "attributions"]
+
+    const erreurs = resultats.flatMap((resultat, index) => {
+      if (resultat.status === "rejected") {
+        console.error(
+          `Erreur de chargement (${noms[index]}) :`,
+          resultat.reason,
+        )
+        return [noms[index]]
+      }
+
+      return []
+    })
+
+    if (erreurs.length > 0) {
       setError(
-        "Impossible de charger les données du module.",
+        `Certaines données n'ont pas pu être chargées : ${erreurs.join(", ")}. Vérifiez les autorisations et la connexion Supabase, puis réessayez.`,
       )
-    } finally {
-      setLoading(false)
     }
+
+    setLoading(false)
   }
 
   // ==========================================================
@@ -239,9 +257,7 @@ export default function AttributionCours({
   async function chargerEnseignants() {
     const { data, error } = await supabase
       .from("enseignants")
-      .select(
-        "id, nom, postnom, prenom, matricule, actif",
-      )
+      .select("id, nom, postnom, prenom, matricule, actif")
       .eq("establishment_id", establishmentId)
       .order("nom", { ascending: true })
 
@@ -250,9 +266,7 @@ export default function AttributionCours({
       throw error
     }
 
-    setEnseignants(
-      (data || []) as Enseignant[],
-    )
+    setEnseignants((data || []) as Enseignant[])
   }
 
   // ==========================================================
@@ -262,9 +276,7 @@ export default function AttributionCours({
   async function chargerMatieres() {
     const { data, error } = await supabase
       .from("matieres")
-      .select(
-        "id, nom, code, coefficient, actif",
-      )
+      .select("id, nom, code, coefficient, actif")
       .eq("establishment_id", establishmentId)
       .order("nom", { ascending: true })
 
@@ -273,9 +285,7 @@ export default function AttributionCours({
       throw error
     }
 
-    setMatieres(
-      (data || []) as Matiere[],
-    )
+    setMatieres((data || []) as Matiere[])
   }
 
   // ==========================================================
@@ -285,9 +295,7 @@ export default function AttributionCours({
   async function chargerClasses() {
     const { data, error } = await supabase
       .from("classes")
-      .select(
-        "id, nom, niveau, section, actif",
-      )
+      .select("id, nom, niveau, section, actif")
       .eq("establishment_id", establishmentId)
       .order("nom", { ascending: true })
 
@@ -296,9 +304,7 @@ export default function AttributionCours({
       throw error
     }
 
-    setClasses(
-      (data || []) as Classe[],
-    )
+    setClasses((data || []) as Classe[])
   }
 
   // ==========================================================
@@ -308,8 +314,7 @@ export default function AttributionCours({
   async function chargerAttributions() {
     const { data, error } = await supabase
       .from("attributions_cours")
-      .select(
-        `
+      .select(`
         id,
         establishment_id,
         enseignant_id,
@@ -337,12 +342,8 @@ export default function AttributionCours({
           niveau,
           section
         )
-        `,
-      )
-      .eq(
-        "establishment_id",
-        establishmentId,
-      )
+      `)
+      .eq("establishment_id", establishmentId)
       .order("created_at", {
         ascending: false,
       })
@@ -352,75 +353,41 @@ export default function AttributionCours({
       throw error
     }
 
-    // ========================================================
-    // NORMALISATION DES RELATIONS SUPABASE
-    // ========================================================
-    //
-    // Supabase peut renvoyer les relations sous forme de
-    // tableaux :
-    //
-    // enseignant: [{ ... }]
-    // matiere:    [{ ... }]
-    // classe:     [{ ... }]
-    //
-    // Alors que notre interface Attribution utilise un seul
-    // objet pour chaque relation.
-    //
-    // On transforme donc proprement le résultat ici.
-    // ========================================================
-
     const rows =
       (data || []) as unknown as AttributionSupabaseRow[]
 
-    const normalizedAttributions: Attribution[] =
-      rows.map((row) => {
-        const enseignant =
-          Array.isArray(row.enseignant)
-            ? row.enseignant[0] ?? null
-            : row.enseignant ?? null
+    const normalizedAttributions: Attribution[] = rows.map((row) => {
+      const enseignant = Array.isArray(row.enseignant)
+        ? row.enseignant[0] ?? null
+        : row.enseignant ?? null
 
-        const matiere =
-          Array.isArray(row.matiere)
-            ? row.matiere[0] ?? null
-            : row.matiere ?? null
+      const matiere = Array.isArray(row.matiere)
+        ? row.matiere[0] ?? null
+        : row.matiere ?? null
 
-        const classe =
-          Array.isArray(row.classe)
-            ? row.classe[0] ?? null
-            : row.classe ?? null
+      const classe = Array.isArray(row.classe)
+        ? row.classe[0] ?? null
+        : row.classe ?? null
 
-        return {
-          id: row.id,
-          establishment_id:
-            row.establishment_id,
-          enseignant_id:
-            row.enseignant_id,
-          matiere_id:
-            row.matiere_id,
-          classe_id:
-            row.classe_id,
-          annee_scolaire:
-            row.annee_scolaire,
-          coefficient:
-            row.coefficient,
-          volume_horaire:
-            row.volume_horaire,
-          remarque:
-            row.remarque,
-          actif:
-            row.actif,
-          created_at:
-            row.created_at,
+      return {
+        id: row.id,
+        establishment_id: row.establishment_id,
+        enseignant_id: row.enseignant_id,
+        matiere_id: row.matiere_id,
+        classe_id: row.classe_id,
+        annee_scolaire: row.annee_scolaire,
+        coefficient: row.coefficient,
+        volume_horaire: row.volume_horaire,
+        remarque: row.remarque,
+        actif: row.actif,
+        created_at: row.created_at,
+        enseignant,
+        matiere,
+        classe,
+      }
+    })
 
-          enseignant,
-          matiere,
-          classe,
-        }
-      })
-
-    setAttributions(
-      normalizedAttributions,
-    )
+    setAttributions(normalizedAttributions)
   }
 
   // ==========================================================
@@ -430,8 +397,13 @@ export default function AttributionCours({
   function afficherMessage(text: string) {
     setMessage(text)
 
-    window.setTimeout(() => {
+    if (messageTimerRef.current !== null) {
+      clearTimeout(messageTimerRef.current)
+    }
+
+    messageTimerRef.current = setTimeout(() => {
       setMessage("")
+      messageTimerRef.current = null
     }, 3000)
   }
 
@@ -441,50 +413,34 @@ export default function AttributionCours({
 
   function ouvrirAjout() {
     setEditingId(null)
-    setForm({
-      ...emptyForm,
-    })
+    setForm({ ...emptyForm })
     setError("")
     setMessage("")
     setShowForm(true)
   }
 
-  function ouvrirEdition(
-    attribution: Attribution,
-  ) {
+  function ouvrirEdition(attribution: Attribution) {
     setEditingId(attribution.id)
 
     setForm({
-      enseignantId:
-        attribution.enseignant_id || "",
-
-      matiereId:
-        attribution.matiere_id || "",
-
-      classeId:
-        attribution.classe_id || "",
-
-      anneeScolaire:
-        attribution.annee_scolaire || "",
+      enseignantId: attribution.enseignant_id || "",
+      matiereId: attribution.matiere_id || "",
+      classeId: attribution.classe_id || "",
+      anneeScolaire: attribution.annee_scolaire || "",
 
       coefficient:
         attribution.coefficient !== null &&
         attribution.coefficient !== undefined
-          ? String(
-              attribution.coefficient,
-            )
-          : "1",
+          ? String(attribution.coefficient)
+          : "",
 
       volumeHoraire:
         attribution.volume_horaire !== null &&
         attribution.volume_horaire !== undefined
-          ? String(
-              attribution.volume_horaire,
-            )
-          : "2",
+          ? String(attribution.volume_horaire)
+          : "",
 
-      remarque:
-        attribution.remarque || "",
+      remarque: attribution.remarque || "",
     })
 
     setError("")
@@ -495,9 +451,7 @@ export default function AttributionCours({
   function fermerFormulaire() {
     setShowForm(false)
     setEditingId(null)
-    setForm({
-      ...emptyForm,
-    })
+    setForm({ ...emptyForm })
     setError("")
   }
 
@@ -524,68 +478,50 @@ export default function AttributionCours({
     setMessage("")
 
     if (!form.enseignantId) {
-      setError(
-        "Veuillez sélectionner un enseignant.",
-      )
+      setError("Veuillez sélectionner un enseignant.")
       return
     }
 
     if (!form.matiereId) {
-      setError(
-        "Veuillez sélectionner une matière.",
-      )
+      setError("Veuillez sélectionner une matière.")
       return
     }
 
     if (!form.classeId) {
-      setError(
-        "Veuillez sélectionner une classe.",
-      )
+      setError("Veuillez sélectionner une classe.")
       return
     }
 
-    const anneeScolaire =
-      form.anneeScolaire.trim()
+    const anneeScolaire = form.anneeScolaire.trim()
 
     if (!anneeScolaire) {
-      setError(
-        "Veuillez indiquer l'année scolaire.",
-      )
+      setError("Veuillez indiquer l'année scolaire.")
       return
     }
 
-    const coefficient = Number(
-      form.coefficient,
-    )
+    const coefficient = Number(form.coefficient)
 
     if (
       !form.coefficient.trim() ||
-      Number.isNaN(coefficient) ||
+      !Number.isFinite(coefficient) ||
       coefficient <= 0
     ) {
-      setError(
-        "Le coefficient doit être supérieur à 0.",
-      )
+      setError("Le coefficient doit être supérieur à 0.")
       return
     }
 
-    const volumeHoraire = Number(
-      form.volumeHoraire,
-    )
+    const volumeHoraire = Number(form.volumeHoraire)
 
     if (
       !form.volumeHoraire.trim() ||
-      Number.isNaN(volumeHoraire) ||
+      !Number.isFinite(volumeHoraire) ||
       volumeHoraire <= 0
     ) {
-      setError(
-        "Le volume horaire doit être supérieur à 0.",
-      )
+      setError("Le volume horaire doit être supérieur à 0.")
       return
     }
 
-    const remarque =
-      form.remarque.trim()
+    const remarque = form.remarque.trim()
 
     try {
       setSaving(true)
@@ -597,33 +533,14 @@ export default function AttributionCours({
       let doublonQuery = supabase
         .from("attributions_cours")
         .select("id")
-        .eq(
-          "establishment_id",
-          establishmentId,
-        )
-        .eq(
-          "enseignant_id",
-          form.enseignantId,
-        )
-        .eq(
-          "matiere_id",
-          form.matiereId,
-        )
-        .eq(
-          "classe_id",
-          form.classeId,
-        )
-        .eq(
-          "annee_scolaire",
-          anneeScolaire,
-        )
+        .eq("establishment_id", establishmentId)
+        .eq("enseignant_id", form.enseignantId)
+        .eq("matiere_id", form.matiereId)
+        .eq("classe_id", form.classeId)
+        .eq("annee_scolaire", anneeScolaire)
 
       if (editingId) {
-        doublonQuery =
-          doublonQuery.neq(
-            "id",
-            editingId,
-          )
+        doublonQuery = doublonQuery.neq("id", editingId)
       }
 
       const {
@@ -632,25 +549,15 @@ export default function AttributionCours({
       } = await doublonQuery
 
       if (doublonError) {
-        console.error(
-          doublonError,
-        )
-
-        setError(
-          doublonError.message,
-        )
-
+        console.error(doublonError)
+        setError(doublonError.message)
         return
       }
 
-      if (
-        doublons &&
-        doublons.length > 0
-      ) {
+      if (doublons && doublons.length > 0) {
         setError(
           "Cette matière est déjà attribuée à cet enseignant pour cette classe et cette année scolaire.",
         )
-
         return
       }
 
@@ -659,100 +566,77 @@ export default function AttributionCours({
       // ======================================================
 
       if (editingId) {
-        const { error } =
-          await supabase
-            .from(
-              "attributions_cours",
-            )
-            .update({
-              enseignant_id:
-                form.enseignantId,
-
-              matiere_id:
-                form.matiereId,
-
-              classe_id:
-                form.classeId,
-
-              annee_scolaire:
-                anneeScolaire,
-
-              coefficient,
-
-              volume_horaire:
-                volumeHoraire,
-
-              remarque:
-                remarque || null,
-            })
-            .eq(
-              "id",
-              editingId,
-            )
-            .eq(
-              "establishment_id",
-              establishmentId,
-            )
+        const { data, error } = await supabase
+          .from("attributions_cours")
+          .update({
+            enseignant_id: form.enseignantId,
+            matiere_id: form.matiereId,
+            classe_id: form.classeId,
+            annee_scolaire: anneeScolaire,
+            coefficient,
+            volume_horaire: volumeHoraire,
+            remarque: remarque || null,
+          })
+          .eq("id", editingId)
+          .eq("establishment_id", establishmentId)
+          .select("id")
+          .maybeSingle()
 
         if (error) {
           console.error(error)
-          setError(error.message)
+
+          setError(
+            (error as { code?: string }).code === "23505"
+              ? "Cette attribution existe déjà pour cet enseignant, cette matière, cette classe et cette année scolaire."
+              : error.message,
+          )
+
           return
         }
 
-        afficherMessage(
-          "Attribution modifiée avec succès.",
-        )
+        if (!data) {
+          setError(
+            "Aucune attribution n'a été modifiée. Vérifiez vos droits d'accès ou rechargez la liste.",
+          )
+          return
+        }
+
+        afficherMessage("Attribution modifiée avec succès.")
       } else {
         // ====================================================
         // AJOUT
         // ====================================================
 
-        const { error } =
-          await supabase
-            .from(
-              "attributions_cours",
-            )
-            .insert({
-              establishment_id:
-                establishmentId,
-
-              enseignant_id:
-                form.enseignantId,
-
-              matiere_id:
-                form.matiereId,
-
-              classe_id:
-                form.classeId,
-
-              annee_scolaire:
-                anneeScolaire,
-
-              coefficient,
-
-              volume_horaire:
-                volumeHoraire,
-
-              remarque:
-                remarque || null,
-
-              actif: true,
-            })
+        const { error } = await supabase
+          .from("attributions_cours")
+          .insert({
+            establishment_id: establishmentId,
+            enseignant_id: form.enseignantId,
+            matiere_id: form.matiereId,
+            classe_id: form.classeId,
+            annee_scolaire: anneeScolaire,
+            coefficient,
+            volume_horaire: volumeHoraire,
+            remarque: remarque || null,
+            actif: true,
+          })
 
         if (error) {
           console.error(error)
-          setError(error.message)
+
+          setError(
+            (error as { code?: string }).code === "23505"
+              ? "Cette attribution existe déjà pour cet enseignant, cette matière, cette classe et cette année scolaire."
+              : error.message,
+          )
+
           return
         }
 
-        afficherMessage(
-          "Cours attribué avec succès.",
-        )
+        afficherMessage("Cours attribué avec succès.")
       }
 
       fermerFormulaire()
-
       await chargerAttributions()
     } catch (err) {
       console.error(err)
@@ -769,31 +653,21 @@ export default function AttributionCours({
   // CHANGER STATUT
   // ==========================================================
 
-  async function changerStatut(
-    attribution: Attribution,
-  ) {
+  async function changerStatut(attribution: Attribution) {
     try {
       setError("")
 
-      const nouveauStatut =
-        !attribution.actif
+      const nouveauStatut = !attribution.actif
 
-      const { error } =
-        await supabase
-          .from(
-            "attributions_cours",
-          )
-          .update({
-            actif: nouveauStatut,
-          })
-          .eq(
-            "id",
-            attribution.id,
-          )
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
+      const { data, error } = await supabase
+        .from("attributions_cours")
+        .update({
+          actif: nouveauStatut,
+        })
+        .eq("id", attribution.id)
+        .eq("establishment_id", establishmentId)
+        .select("id")
+        .maybeSingle()
 
       if (error) {
         console.error(error)
@@ -801,90 +675,23 @@ export default function AttributionCours({
         return
       }
 
-      afficherMessage(
-        nouveauStatut
-          ? "Attribution activée."
-          : "Attribution désactivée.",
-      )
-
-      await chargerAttributions()
-    } catch (err) {
-      console.error(err)
-
-      setError(
-        "Impossible de modifier le statut.",
-      )
-    }
-  }
-
-  // ==========================================================
-  // SUPPRESSION
-  // ==========================================================
-
-  async function supprimerAttribution(
-    attribution: Attribution,
-  ) {
-    const nomEnseignant =
-      obtenirNomEnseignant(
-        attribution,
-      )
-
-    const nomMatiere =
-      attribution.matiere?.nom ||
-      "matière"
-
-    const nomClasse =
-      attribution.classe?.nom ||
-      "classe"
-
-    const confirmation =
-      window.confirm(
-        `Voulez-vous vraiment supprimer l'attribution "${nomMatiere}" à ${nomEnseignant} pour ${nomClasse} ?`,
-      )
-
-    if (!confirmation) {
-      return
-    }
-
-    try {
-      setError("")
-
-      const { error } =
-        await supabase
-          .from(
-            "attributions_cours",
-          )
-          .delete()
-          .eq(
-            "id",
-            attribution.id,
-          )
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-
-      if (error) {
-        console.error(error)
-
+      if (!data) {
         setError(
-          "Impossible de supprimer cette attribution.",
+          "Le statut n'a pas été modifié. Vérifiez vos droits d'accès ou rechargez la liste.",
         )
-
         return
       }
 
       afficherMessage(
-        "Attribution supprimée avec succès.",
+        nouveauStatut
+          ? "Attribution activée."
+          : "Attribution désactivée. Son historique est conservé.",
       )
 
       await chargerAttributions()
     } catch (err) {
       console.error(err)
-
-      setError(
-        "Une erreur est survenue lors de la suppression.",
-      )
+      setError("Impossible de modifier le statut.")
     }
   }
 
@@ -892,11 +699,8 @@ export default function AttributionCours({
   // UTILITAIRES
   // ==========================================================
 
-  function obtenirNomEnseignant(
-    attribution: Attribution,
-  ) {
-    const enseignant =
-      attribution.enseignant
+  function obtenirNomEnseignant(attribution: Attribution) {
+    const enseignant = attribution.enseignant
 
     if (!enseignant) {
       return "Enseignant"
@@ -911,9 +715,7 @@ export default function AttributionCours({
       .join(" ")
   }
 
-  function obtenirNomClasse(
-    classe: Classe,
-  ) {
+  function obtenirNomClasse(classe: Classe) {
     return [
       classe.niveau,
       classe.nom,
@@ -922,159 +724,86 @@ export default function AttributionCours({
       .join(" - ")
   }
 
-  function formatDate(
-    date: string,
-  ) {
+  function formatDate(date: string) {
     if (!date) {
       return "-"
     }
 
     const d = new Date(date)
 
-    if (
-      Number.isNaN(
-        d.getTime(),
-      )
-    ) {
+    if (Number.isNaN(d.getTime())) {
       return "-"
     }
 
-    return d.toLocaleDateString(
-      "fr-FR",
-      {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      },
-    )
+    return d.toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
   }
 
   // ==========================================================
   // FILTRE
   // ==========================================================
 
-  const attributionsFiltrees =
-    useMemo(() => {
-      const terme =
-        search
-          .trim()
-          .toLowerCase()
+  const attributionsFiltrees = useMemo(() => {
+    const terme = search.trim().toLowerCase()
 
-      return attributions.filter(
-        (attribution) => {
-          const nomEnseignant =
-            obtenirNomEnseignant(
-              attribution,
-            ).toLowerCase()
+    return attributions.filter((attribution) => {
+      const nomEnseignant =
+        obtenirNomEnseignant(attribution).toLowerCase()
 
-          const nomMatiere =
-            (
-              attribution
-                .matiere
-                ?.nom || ""
-            ).toLowerCase()
+      const nomMatiere =
+        (attribution.matiere?.nom || "").toLowerCase()
 
-          const codeMatiere =
-            (
-              attribution
-                .matiere
-                ?.code || ""
-            ).toLowerCase()
+      const codeMatiere =
+        (attribution.matiere?.code || "").toLowerCase()
 
-          const nomClasse =
-            (
-              attribution
-                .classe
-                ?.nom || ""
-            ).toLowerCase()
+      const nomClasse =
+        (attribution.classe?.nom || "").toLowerCase()
 
-          const niveauClasse =
-            (
-              attribution
-                .classe
-                ?.niveau || ""
-            ).toLowerCase()
+      const niveauClasse =
+        (attribution.classe?.niveau || "").toLowerCase()
 
-          const annee =
-            (
-              attribution
-                .annee_scolaire ||
-              ""
-            ).toLowerCase()
+      const annee =
+        (attribution.annee_scolaire || "").toLowerCase()
 
-          const correspondRecherche =
-            !terme ||
-            nomEnseignant.includes(
-              terme,
-            ) ||
-            nomMatiere.includes(
-              terme,
-            ) ||
-            codeMatiere.includes(
-              terme,
-            ) ||
-            nomClasse.includes(
-              terme,
-            ) ||
-            niveauClasse.includes(
-              terme,
-            ) ||
-            annee.includes(
-              terme,
-            )
+      const correspondRecherche =
+        !terme ||
+        nomEnseignant.includes(terme) ||
+        nomMatiere.includes(terme) ||
+        codeMatiere.includes(terme) ||
+        nomClasse.includes(terme) ||
+        niveauClasse.includes(terme) ||
+        annee.includes(terme)
 
-          const correspondStatut =
-            statusFilter ===
-              "all" ||
-            (
-              statusFilter ===
-                "active" &&
-              attribution.actif
-            ) ||
-            (
-              statusFilter ===
-                "inactive" &&
-              !attribution.actif
-            )
+      const correspondStatut =
+        statusFilter === "all" ||
+        (statusFilter === "active" && attribution.actif) ||
+        (statusFilter === "inactive" && !attribution.actif)
 
-          return (
-            correspondRecherche &&
-            correspondStatut
-          )
-        },
-      )
-    }, [
-      attributions,
-      search,
-      statusFilter,
-    ])
+      return correspondRecherche && correspondStatut
+    })
+  }, [attributions, search, statusFilter])
 
   // ==========================================================
   // STATISTIQUES
   // ==========================================================
 
-  const totalAttributions =
-    attributions.length
+  const totalAttributions = attributions.length
 
-  const attributionsActives =
-    attributions.filter(
-      (item) => item.actif,
-    ).length
+  const attributionsActives = attributions.filter(
+    (item) => item.actif,
+  ).length
 
   const attributionsInactives =
-    totalAttributions -
-    attributionsActives
+    totalAttributions - attributionsActives
 
-  const volumeHoraireTotal =
-    attributions.reduce(
-      (total, item) =>
-        total +
-        Number(
-          item.volume_horaire ||
-            0,
-        ),
-      0,
-    )
+  const volumeHoraireTotal = attributions.reduce(
+    (total, item) =>
+      total + Number(item.volume_horaire || 0),
+    0,
+  )
 
   // ==========================================================
   // RENDU
@@ -1084,8 +813,7 @@ export default function AttributionCours({
     <div
       style={{
         minHeight: "100vh",
-        background:
-          theme.background,
+        background: theme.background,
         color: theme.text,
         padding: "24px",
         boxSizing: "border-box",
@@ -1097,22 +825,16 @@ export default function AttributionCours({
           margin: "0 auto",
         }}
       >
-        {/* ==================================================
-            HEADER
-        ================================================== */}
+        {/* HEADER */}
 
         <div
           style={{
             display: "flex",
-            justifyContent:
-              "space-between",
-            alignItems:
-              "center",
+            justifyContent: "space-between",
+            alignItems: "center",
             gap: "16px",
-            flexWrap:
-              "wrap",
-            marginBottom:
-              "24px",
+            flexWrap: "wrap",
+            marginBottom: "24px",
           }}
         >
           <div>
@@ -1121,16 +843,12 @@ export default function AttributionCours({
               onClick={onBack}
               style={{
                 border: "none",
-                background:
-                  "transparent",
-                color:
-                  theme.primary,
-                cursor:
-                  "pointer",
+                background: "transparent",
+                color: theme.primary,
+                cursor: "pointer",
                 fontWeight: 700,
                 padding: 0,
-                marginBottom:
-                  "8px",
+                marginBottom: "8px",
               }}
             >
               ← Retour au tableau de bord
@@ -1139,8 +857,7 @@ export default function AttributionCours({
             <h1
               style={{
                 margin: 0,
-                fontSize:
-                  "30px",
+                fontSize: "30px",
                 fontWeight: 800,
               }}
             >
@@ -1149,61 +866,43 @@ export default function AttributionCours({
 
             <p
               style={{
-                margin:
-                  "6px 0 0",
-                color:
-                  theme.muted,
+                margin: "6px 0 0",
+                color: theme.muted,
               }}
             >
-              Associez les enseignants,
-              matières et classes.
+              Associez les enseignants, matières et classes.
             </p>
           </div>
 
           <button
             type="button"
-            onClick={
-              ouvrirAjout
-            }
+            onClick={ouvrirAjout}
             style={{
-              background:
-                theme.primary,
+              background: theme.primary,
               color: "#fff",
               border: "none",
-              borderRadius:
-                "12px",
-              padding:
-                "12px 18px",
+              borderRadius: "12px",
+              padding: "12px 18px",
               fontWeight: 700,
-              cursor:
-                "pointer",
-              boxShadow:
-                "0 8px 20px rgba(37, 99, 235, 0.18)",
+              cursor: "pointer",
+              boxShadow: "0 8px 20px rgba(37, 99, 235, 0.18)",
             }}
           >
             + Attribuer un cours
           </button>
         </div>
 
-        {/* ==================================================
-            MESSAGES
-        ================================================== */}
+        {/* MESSAGES */}
 
         {message && (
           <div
             style={{
-              background:
-                "#ecfdf5",
-              border:
-                "1px solid #bbf7d0",
-              color:
-                "#166534",
-              padding:
-                "12px 16px",
-              borderRadius:
-                "10px",
-              marginBottom:
-                "16px",
+              background: "#ecfdf5",
+              border: "1px solid #bbf7d0",
+              color: "#166534",
+              padding: "12px 16px",
+              borderRadius: "10px",
+              marginBottom: "16px",
               fontWeight: 600,
             }}
           >
@@ -1214,99 +913,71 @@ export default function AttributionCours({
         {error && (
           <div
             style={{
-              background:
-                theme.dangerLight,
-              border:
-                "1px solid #fecaca",
-              color:
-                "#991b1b",
-              padding:
-                "12px 16px",
-              borderRadius:
-                "10px",
-              marginBottom:
-                "16px",
+              background: theme.dangerLight,
+              border: "1px solid #fecaca",
+              color: "#991b1b",
+              padding: "12px 16px",
+              borderRadius: "10px",
+              marginBottom: "16px",
               fontWeight: 600,
-              whiteSpace:
-                "pre-wrap",
+              whiteSpace: "pre-wrap",
             }}
           >
             ⚠️ {error}
           </div>
         )}
 
-        {/* ==================================================
-            STATISTIQUES
-        ================================================== */}
+        {/* STATISTIQUES */}
 
         <div
           style={{
             display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(210px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
             gap: "16px",
-            marginBottom:
-              "24px",
+            marginBottom: "24px",
           }}
         >
           <StatCard
             title="Total attributions"
-            value={
-              totalAttributions
-            }
+            value={totalAttributions}
             icon="📚"
           />
 
           <StatCard
             title="Attributions actives"
-            value={
-              attributionsActives
-            }
+            value={attributionsActives}
             icon="✅"
           />
 
           <StatCard
             title="Attributions inactives"
-            value={
-              attributionsInactives
-            }
+            value={attributionsInactives}
             icon="⏸️"
           />
 
           <StatCard
             title="Volume horaire total"
-            value={
-              volumeHoraireTotal
-            }
+            value={volumeHoraireTotal}
             icon="🕐"
           />
         </div>
 
-        {/* ==================================================
-            FILTRES
-        ================================================== */}
+        {/* FILTRES */}
 
         <div
           style={{
-            background:
-              theme.card,
-            border:
-              `1px solid ${theme.border}`,
-            borderRadius:
-              "16px",
-            padding:
-              "18px",
-            marginBottom:
-              "20px",
-            boxShadow:
-              "0 8px 30px rgba(15, 23, 42, 0.05)",
+            background: theme.card,
+            border: `1px solid ${theme.border}`,
+            borderRadius: "16px",
+            padding: "18px",
+            marginBottom: "20px",
+            boxShadow: "0 8px 30px rgba(15, 23, 42, 0.05)",
           }}
         >
           <div
             style={{
               display: "grid",
-              gridTemplateColumns:
-                "minmax(240px, 1fr) 200px",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
               gap: "12px",
             }}
           >
@@ -1314,87 +985,53 @@ export default function AttributionCours({
               type="text"
               placeholder="🔎 Rechercher enseignant, matière, classe..."
               value={search}
-              onChange={(e) =>
-                setSearch(
-                  e.target.value,
-                )
-              }
-              style={
-                inputStyle
-              }
+              onChange={(e) => setSearch(e.target.value)}
+              style={inputStyle}
             />
 
             <select
-              value={
-                statusFilter
-              }
+              value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(
-                  e.target
-                    .value as
-                    | "all"
-                    | "active"
-                    | "inactive",
+                  e.target.value as "all" | "active" | "inactive",
                 )
               }
-              style={
-                selectStyle
-              }
+              style={selectStyle}
             >
-              <option value="all">
-                Tous les statuts
-              </option>
-
-              <option value="active">
-                Actives
-              </option>
-
-              <option value="inactive">
-                Inactives
-              </option>
+              <option value="all">Tous les statuts</option>
+              <option value="active">Actives</option>
+              <option value="inactive">Inactives</option>
             </select>
           </div>
         </div>
 
-        {/* ==================================================
-            FORMULAIRE
-        ================================================== */}
+        {/* FORMULAIRE */}
 
         {showForm && (
           <div
             style={{
-              background:
-                theme.card,
-              border:
-                `1px solid ${theme.border}`,
-              borderRadius:
-                "16px",
-              padding:
-                "22px",
-              marginBottom:
-                "20px",
-              boxShadow:
-                "0 8px 30px rgba(15, 23, 42, 0.06)",
+              background: theme.card,
+              border: `1px solid ${theme.border}`,
+              borderRadius: "16px",
+              padding: "22px",
+              marginBottom: "20px",
+              boxShadow: "0 8px 30px rgba(15, 23, 42, 0.06)",
             }}
           >
             <div
               style={{
                 display: "flex",
-                justifyContent:
-                  "space-between",
-                alignItems:
-                  "center",
+                justifyContent: "space-between",
+                alignItems: "center",
                 gap: "12px",
-                marginBottom:
-                  "18px",
+                marginBottom: "18px",
               }}
             >
               <div>
                 <h2
                   style={{
                     margin: 0,
-                    fontSize:
-                      "20px",
+                    fontSize: "20px",
                   }}
                 >
                   {editingId
@@ -1404,55 +1041,39 @@ export default function AttributionCours({
 
                 <p
                   style={{
-                    margin:
-                      "5px 0 0",
-                    color:
-                      theme.muted,
-                    fontSize:
-                      "14px",
+                    margin: "5px 0 0",
+                    color: theme.muted,
+                    fontSize: "14px",
                   }}
                 >
-                  Définissez quel enseignant
-                  enseigne quelle matière
+                  Définissez quel enseignant enseigne quelle matière
                   dans quelle classe.
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={
-                  fermerFormulaire
-                }
+                onClick={fermerFormulaire}
                 style={{
                   border: "none",
-                  background:
-                    "#f1f5f9",
-                  color:
-                    theme.text,
+                  background: "#f1f5f9",
+                  color: theme.text,
                   width: "38px",
                   height: "38px",
-                  borderRadius:
-                    "50%",
-                  cursor:
-                    "pointer",
-                  fontSize:
-                    "18px",
+                  borderRadius: "50%",
+                  cursor: "pointer",
+                  fontSize: "18px",
                 }}
               >
                 ✕
               </button>
             </div>
 
-            <form
-              onSubmit={
-                enregistrerAttribution
-              }
-            >
+            <form onSubmit={enregistrerAttribution}>
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns:
-                    "repeat(auto-fit, minmax(230px, 1fr))",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
                   gap: "16px",
                 }}
               >
@@ -1460,14 +1081,9 @@ export default function AttributionCours({
 
                 <SelectField
                   label="Enseignant *"
-                  value={
-                    form.enseignantId
-                  }
+                  value={form.enseignantId}
                   onChange={(value) =>
-                    modifierChamp(
-                      "enseignantId",
-                      value,
-                    )
+                    modifierChamp("enseignantId", value)
                   }
                 >
                   <option value="">
@@ -1477,71 +1093,36 @@ export default function AttributionCours({
                   {enseignants
                     .filter(
                       (item) =>
-                        item.actif !==
-                        false,
+                        item.actif !== false ||
+                        item.id === form.enseignantId,
                     )
-                    .map(
-                      (
-                        enseignant,
-                      ) => (
-                        <option
-                          key={
-                            enseignant.id
-                          }
-                          value={
-                            enseignant.id
-                          }
-                        >
-                          {[
-                            enseignant.nom,
-                            enseignant.postnom,
-                            enseignant.prenom,
-                          ]
-                            .filter(
-                              Boolean,
-                            )
-                            .join(
-                              " ",
-                            )}
-                          {enseignant.matricule
-                            ? ` — ${enseignant.matricule}`
-                            : ""}
-                        </option>
-                      ),
-                    )}
+                    .map((enseignant) => (
+                      <option
+                        key={enseignant.id}
+                        value={enseignant.id}
+                      >
+                        {[
+                          enseignant.nom,
+                          enseignant.postnom,
+                          enseignant.prenom,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        {enseignant.matricule
+                          ? ` — ${enseignant.matricule}`
+                          : ""}
+                      </option>
+                    ))}
                 </SelectField>
 
                 {/* MATIÈRE */}
 
                 <SelectField
                   label="Matière *"
-                  value={
-                    form.matiereId
+                  value={form.matiereId}
+                  onChange={(value) =>
+                    modifierChamp("matiereId", value)
                   }
-                  onChange={(value) => {
-                    modifierChamp(
-                      "matiereId",
-                      value,
-                    )
-
-                    const matiere =
-                      matieres.find(
-                        (item) =>
-                          item.id ===
-                          value,
-                      )
-
-                    if (
-                      matiere?.coefficient
-                    ) {
-                      modifierChamp(
-                        "coefficient",
-                        String(
-                          matiere.coefficient,
-                        ),
-                      )
-                    }
-                  }}
                 >
                   <option value="">
                     -- Sélectionner une matière --
@@ -1550,40 +1131,29 @@ export default function AttributionCours({
                   {matieres
                     .filter(
                       (item) =>
-                        item.actif !==
-                        false,
+                        item.actif !== false ||
+                        item.id === form.matiereId,
                     )
-                    .map(
-                      (matiere) => (
-                        <option
-                          key={
-                            matiere.id
-                          }
-                          value={
-                            matiere.id
-                          }
-                        >
-                          {matiere.nom}
-                          {matiere.code
-                            ? ` (${matiere.code})`
-                            : ""}
-                        </option>
-                      ),
-                    )}
+                    .map((matiere) => (
+                      <option
+                        key={matiere.id}
+                        value={matiere.id}
+                      >
+                        {matiere.nom}
+                        {matiere.code
+                          ? ` (${matiere.code})`
+                          : ""}
+                      </option>
+                    ))}
                 </SelectField>
 
                 {/* CLASSE */}
 
                 <SelectField
                   label="Classe *"
-                  value={
-                    form.classeId
-                  }
+                  value={form.classeId}
                   onChange={(value) =>
-                    modifierChamp(
-                      "classeId",
-                      value,
-                    )
+                    modifierChamp("classeId", value)
                   }
                 >
                   <option value="">
@@ -1593,42 +1163,29 @@ export default function AttributionCours({
                   {classes
                     .filter(
                       (item) =>
-                        item.actif !==
-                        false,
+                        item.actif !== false ||
+                        item.id === form.classeId,
                     )
-                    .map(
-                      (classe) => (
-                        <option
-                          key={
-                            classe.id
-                          }
-                          value={
-                            classe.id
-                          }
-                        >
-                          {obtenirNomClasse(
-                            classe,
-                          )}
-                          {classe.section
-                            ? ` — ${classe.section}`
-                            : ""}
-                        </option>
-                      ),
-                    )}
+                    .map((classe) => (
+                      <option
+                        key={classe.id}
+                        value={classe.id}
+                      >
+                        {obtenirNomClasse(classe)}
+                        {classe.section
+                          ? ` — ${classe.section}`
+                          : ""}
+                      </option>
+                    ))}
                 </SelectField>
 
                 {/* ANNÉE */}
 
                 <Field
                   label="Année scolaire *"
-                  value={
-                    form.anneeScolaire
-                  }
+                  value={form.anneeScolaire}
                   onChange={(value) =>
-                    modifierChamp(
-                      "anneeScolaire",
-                      value,
-                    )
+                    modifierChamp("anneeScolaire", value)
                   }
                   placeholder="Ex. 2026-2027"
                 />
@@ -1636,18 +1193,13 @@ export default function AttributionCours({
                 {/* COEFFICIENT */}
 
                 <Field
-                  label="Coefficient *"
+                  label="Coefficient d'attribution *"
                   type="number"
-                  value={
-                    form.coefficient
-                  }
+                  value={form.coefficient}
                   onChange={(value) =>
-                    modifierChamp(
-                      "coefficient",
-                      value,
-                    )
+                    modifierChamp("coefficient", value)
                   }
-                  placeholder="Ex. 2"
+                  placeholder="Saisir le coefficient"
                   min="0.1"
                   step="0.1"
                 />
@@ -1657,16 +1209,11 @@ export default function AttributionCours({
                 <Field
                   label="Volume horaire / semaine *"
                   type="number"
-                  value={
-                    form.volumeHoraire
-                  }
+                  value={form.volumeHoraire}
                   onChange={(value) =>
-                    modifierChamp(
-                      "volumeHoraire",
-                      value,
-                    )
+                    modifierChamp("volumeHoraire", value)
                   }
-                  placeholder="Ex. 4"
+                  placeholder="Saisir le nombre d'heures"
                   min="0.5"
                   step="0.5"
                 />
@@ -1675,25 +1222,38 @@ export default function AttributionCours({
 
                 <div
                   style={{
-                    gridColumn:
-                      "1 / -1",
+                    gridColumn: "1 / -1",
                   }}
                 >
                   <Field
                     label="Remarque"
-                    value={
-                      form.remarque
-                    }
+                    value={form.remarque}
                     onChange={(value) =>
-                      modifierChamp(
-                        "remarque",
-                        value,
-                      )
+                      modifierChamp("remarque", value)
                     }
                     placeholder="Informations complémentaires..."
                     textarea
                   />
                 </div>
+
+                {/* EXPLICATION */}
+
+                <p
+                  style={{
+                    gridColumn: "1 / -1",
+                    color: theme.muted,
+                    fontSize: "13px",
+                    margin: 0,
+                    lineHeight: 1.6,
+                  }}
+                >
+                  ℹ️ Ce coefficient concerne l'organisation de
+                  l'attribution du cours. Il ne définit pas
+                  automatiquement le coefficient utilisé dans
+                  le bulletin scolaire. Le coefficient du bulletin
+                  sera configuré séparément dans Configuration
+                  des barèmes.
+                </p>
               </div>
 
               {/* BOUTONS */}
@@ -1701,33 +1261,23 @@ export default function AttributionCours({
               <div
                 style={{
                   display: "flex",
-                  justifyContent:
-                    "flex-end",
+                  justifyContent: "flex-end",
                   gap: "10px",
-                  marginTop:
-                    "20px",
-                  flexWrap:
-                    "wrap",
+                  marginTop: "20px",
+                  flexWrap: "wrap",
                 }}
               >
                 <button
                   type="button"
-                  onClick={
-                    fermerFormulaire
-                  }
+                  onClick={fermerFormulaire}
                   style={{
-                    background:
-                      "#f1f5f9",
-                    color:
-                      theme.text,
+                    background: "#f1f5f9",
+                    color: theme.text,
                     border: "none",
-                    borderRadius:
-                      "10px",
-                    padding:
-                      "11px 18px",
+                    borderRadius: "10px",
+                    padding: "11px 18px",
                     fontWeight: 700,
-                    cursor:
-                      "pointer",
+                    cursor: "pointer",
                   }}
                 >
                   Annuler
@@ -1735,78 +1285,55 @@ export default function AttributionCours({
 
                 <button
                   type="submit"
-                  disabled={
-                    saving
-                  }
+                  disabled={saving}
                   style={{
-                    background:
-                      saving
-                        ? "#94a3b8"
-                        : theme.primary,
+                    background: saving ? "#94a3b8" : theme.primary,
                     color: "#fff",
                     border: "none",
-                    borderRadius:
-                      "10px",
-                    padding:
-                      "11px 18px",
+                    borderRadius: "10px",
+                    padding: "11px 18px",
                     fontWeight: 700,
-                    cursor:
-                      saving
-                        ? "not-allowed"
-                        : "pointer",
+                    cursor: saving ? "not-allowed" : "pointer",
                   }}
                 >
                   {saving
                     ? "Enregistrement..."
                     : editingId
-                    ? "Enregistrer les modifications"
-                    : "Attribuer le cours"}
+                      ? "Enregistrer les modifications"
+                      : "Attribuer le cours"}
                 </button>
               </div>
             </form>
           </div>
         )}
 
-        {/* ==================================================
-            LISTE
-        ================================================== */}
+        {/* LISTE */}
 
         <div
           style={{
-            background:
-              theme.card,
-            border:
-              `1px solid ${theme.border}`,
-            borderRadius:
-              "16px",
-            overflow:
-              "hidden",
-            boxShadow:
-              "0 8px 30px rgba(15, 23, 42, 0.05)",
+            background: theme.card,
+            border: `1px solid ${theme.border}`,
+            borderRadius: "16px",
+            overflow: "hidden",
+            boxShadow: "0 8px 30px rgba(15, 23, 42, 0.05)",
           }}
         >
           <div
             style={{
-              padding:
-                "18px 20px",
-              borderBottom:
-                `1px solid ${theme.border}`,
+              padding: "18px 20px",
+              borderBottom: `1px solid ${theme.border}`,
               display: "flex",
-              justifyContent:
-                "space-between",
-              alignItems:
-                "center",
+              justifyContent: "space-between",
+              alignItems: "center",
               gap: "12px",
-              flexWrap:
-                "wrap",
+              flexWrap: "wrap",
             }}
           >
             <div>
               <h2
                 style={{
                   margin: 0,
-                  fontSize:
-                    "18px",
+                  fontSize: "18px",
                 }}
               >
                 📋 Cours attribués
@@ -1814,27 +1341,15 @@ export default function AttributionCours({
 
               <p
                 style={{
-                  margin:
-                    "5px 0 0",
-                  color:
-                    theme.muted,
-                  fontSize:
-                    "13px",
+                  margin: "5px 0 0",
+                  color: theme.muted,
+                  fontSize: "13px",
                 }}
               >
-                {
-                  attributionsFiltrees.length
-                }{" "}
-                attribution
-                {attributionsFiltrees.length !==
-                1
-                  ? "s"
-                  : ""}{" "}
-                affichée
-                {attributionsFiltrees.length !==
-                1
-                  ? "s"
-                  : ""}
+                {attributionsFiltrees.length} attribution
+                {attributionsFiltrees.length !== 1 ? "s" : ""}
+                {" "}affichée
+                {attributionsFiltrees.length !== 1 ? "s" : ""}
               </p>
             </div>
           </div>
@@ -1842,20 +1357,15 @@ export default function AttributionCours({
           {loading ? (
             <div
               style={{
-                padding:
-                  "60px 20px",
-                textAlign:
-                  "center",
-                color:
-                  theme.muted,
+                padding: "60px 20px",
+                textAlign: "center",
+                color: theme.muted,
               }}
             >
               <div
                 style={{
-                  fontSize:
-                    "32px",
-                  marginBottom:
-                    "10px",
+                  fontSize: "32px",
+                  marginBottom: "10px",
                 }}
               >
                 ⏳
@@ -1863,24 +1373,18 @@ export default function AttributionCours({
 
               Chargement des attributions...
             </div>
-          ) : attributionsFiltrees.length ===
-            0 ? (
+          ) : attributionsFiltrees.length === 0 ? (
             <div
               style={{
-                padding:
-                  "60px 20px",
-                textAlign:
-                  "center",
-                color:
-                  theme.muted,
+                padding: "60px 20px",
+                textAlign: "center",
+                color: theme.muted,
               }}
             >
               <div
                 style={{
-                  fontSize:
-                    "48px",
-                  marginBottom:
-                    "10px",
+                  fontSize: "48px",
+                  marginBottom: "10px",
                 }}
               >
                 📚
@@ -1888,430 +1392,249 @@ export default function AttributionCours({
 
               <h3
                 style={{
-                  margin:
-                    "0 0 8px",
-                  color:
-                    theme.text,
+                  margin: "0 0 8px",
+                  color: theme.text,
                 }}
               >
                 Aucune attribution trouvée
               </h3>
 
-              <p
-                style={{
-                  margin: 0,
-                }}
-              >
-                Attribuez votre premier cours
-                à un enseignant.
+              <p style={{ margin: 0 }}>
+                Attribuez votre premier cours à un enseignant.
               </p>
             </div>
           ) : (
             <div
               style={{
-                overflowX:
-                  "auto",
+                overflowX: "auto",
               }}
             >
               <table
                 style={{
-                  width:
-                    "100%",
-                  borderCollapse:
-                    "collapse",
-                  minWidth:
-                    "1250px",
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  minWidth: "1150px",
                 }}
               >
                 <thead>
                   <tr
                     style={{
-                      background:
-                        "#f8fafc",
+                      background: "#f8fafc",
                     }}
                   >
-                    <Th>
-                      Enseignant
-                    </Th>
-
-                    <Th>
-                      Matière
-                    </Th>
-
-                    <Th>
-                      Classe
-                    </Th>
-
-                    <Th>
-                      Année
-                    </Th>
-
-                    <Th>
-                      Coefficient
-                    </Th>
-
-                    <Th>
-                      Volume / semaine
-                    </Th>
-
-                    <Th>
-                      Statut
-                    </Th>
-
-                    <Th>
-                      Créé le
-                    </Th>
-
-                    <Th align="right">
-                      Actions
-                    </Th>
+                    <Th>Enseignant</Th>
+                    <Th>Matière</Th>
+                    <Th>Classe</Th>
+                    <Th>Année</Th>
+                    <Th>Coefficient</Th>
+                    <Th>Volume / semaine</Th>
+                    <Th>Statut</Th>
+                    <Th>Créé le</Th>
+                    <Th align="right">Actions</Th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {attributionsFiltrees.map(
-                    (
-                      attribution,
-                    ) => (
-                      <tr
-                        key={
-                          attribution.id
-                        }
-                        style={{
-                          borderTop:
-                            `1px solid ${theme.border}`,
-                        }}
-                      >
-                        {/* ENSEIGNANT */}
+                  {attributionsFiltrees.map((attribution) => (
+                    <tr
+                      key={attribution.id}
+                      style={{
+                        borderTop: `1px solid ${theme.border}`,
+                      }}
+                    >
+                      {/* ENSEIGNANT */}
 
-                        <Td>
+                      <Td>
+                        <div style={{ fontWeight: 700 }}>
+                          {obtenirNomEnseignant(attribution)}
+                        </div>
+
+                        {attribution.enseignant?.matricule && (
                           <div
                             style={{
-                              fontWeight:
-                                700,
+                              color: theme.muted,
+                              fontSize: "12px",
+                              marginTop: "3px",
                             }}
                           >
-                            {obtenirNomEnseignant(
-                              attribution,
-                            )}
+                            Matricule :{" "}
+                            {attribution.enseignant.matricule}
                           </div>
+                        )}
+                      </Td>
 
-                          {attribution
-                            .enseignant
-                            ?.matricule && (
-                            <div
-                              style={{
-                                color:
-                                  theme.muted,
-                                fontSize:
-                                  "12px",
-                                marginTop:
-                                  "3px",
-                              }}
-                            >
-                              Matricule :{" "}
-                              {
-                                attribution
-                                  .enseignant
-                                  .matricule
-                              }
-                            </div>
-                          )}
-                        </Td>
+                      {/* MATIÈRE */}
 
-                        {/* MATIÈRE */}
+                      <Td>
+                        <div style={{ fontWeight: 700 }}>
+                          {attribution.matiere?.nom || "Matière"}
+                        </div>
 
-                        <Td>
+                        {attribution.matiere?.code && (
                           <div
                             style={{
-                              fontWeight:
-                                700,
+                              color: theme.muted,
+                              fontSize: "12px",
+                              marginTop: "3px",
                             }}
                           >
-                            {
-                              attribution
-                                .matiere
-                                ?.nom
+                            {attribution.matiere.code}
+                          </div>
+                        )}
+                      </Td>
+
+                      {/* CLASSE */}
+
+                      <Td>
+                        <div style={{ fontWeight: 700 }}>
+                          {attribution.classe?.nom || "Classe"}
+                        </div>
+
+                        {attribution.classe?.niveau && (
+                          <div
+                            style={{
+                              color: theme.muted,
+                              fontSize: "12px",
+                            }}
+                          >
+                            {attribution.classe.niveau}
+                          </div>
+                        )}
+                      </Td>
+
+                      {/* ANNÉE */}
+
+                      <Td>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            padding: "6px 10px",
+                            borderRadius: "8px",
+                            background: "#f1f5f9",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {attribution.annee_scolaire || "-"}
+                        </span>
+                      </Td>
+
+                      {/* COEFFICIENT */}
+
+                      <Td>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            padding: "6px 10px",
+                            background: theme.primaryLight,
+                            color: theme.primaryDark,
+                            borderRadius: "8px",
+                            fontWeight: 800,
+                          }}
+                        >
+                          {attribution.coefficient ?? "Non renseigné"}
+                        </span>
+                      </Td>
+
+                      {/* VOLUME */}
+
+                      <Td>
+                        <span style={{ fontWeight: 700 }}>
+                          {attribution.volume_horaire !== null
+                            ? `${attribution.volume_horaire} h`
+                            : "Non renseigné"}
+                        </span>
+                      </Td>
+
+                      {/* STATUT */}
+
+                      <Td>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "6px 10px",
+                            borderRadius: "999px",
+                            background: attribution.actif
+                              ? theme.successLight
+                              : "#f1f5f9",
+                            color: attribution.actif
+                              ? "#166534"
+                              : theme.muted,
+                            fontWeight: 700,
+                            fontSize: "12px",
+                          }}
+                        >
+                          {attribution.actif
+                            ? "● Active"
+                            : "● Inactive"}
+                        </span>
+                      </Td>
+
+                      {/* DATE */}
+
+                      <Td>
+                        {formatDate(attribution.created_at)}
+                      </Td>
+
+                      {/* ACTIONS */}
+
+                      <Td align="right">
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: "7px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              ouvrirEdition(attribution)
                             }
-                          </div>
-
-                          {attribution
-                            .matiere
-                            ?.code && (
-                            <div
-                              style={{
-                                color:
-                                  theme.muted,
-                                fontSize:
-                                  "12px",
-                                marginTop:
-                                  "3px",
-                              }}
-                            >
-                              {
-                                attribution
-                                  .matiere
-                                  .code
-                              }
-                            </div>
-                          )}
-                        </Td>
-
-                        {/* CLASSE */}
-
-                        <Td>
-                          <div
                             style={{
-                              fontWeight:
-                                700,
+                              border: "none",
+                              background: theme.primaryLight,
+                              color: theme.primaryDark,
+                              borderRadius: "8px",
+                              padding: "8px 10px",
+                              cursor: "pointer",
+                              fontWeight: 700,
                             }}
                           >
-                            {
-                              attribution
-                                .classe
-                                ?.nom
+                            ✏️ Modifier
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              changerStatut(attribution)
                             }
-                          </div>
-
-                          {attribution
-                            .classe
-                            ?.niveau && (
-                            <div
-                              style={{
-                                color:
-                                  theme.muted,
-                                fontSize:
-                                  "12px",
-                              }}
-                            >
-                              {
-                                attribution
-                                  .classe
-                                  .niveau
-                              }
-                            </div>
-                          )}
-                        </Td>
-
-                        {/* ANNÉE */}
-
-                        <Td>
-                          <span
                             style={{
-                              display:
-                                "inline-flex",
-                              padding:
-                                "6px 10px",
-                              borderRadius:
-                                "8px",
-                              background:
-                                "#f1f5f9",
-                              fontWeight:
-                                700,
-                            }}
-                          >
-                            {attribution
-                              .annee_scolaire ||
-                              "-"}
-                          </span>
-                        </Td>
-
-                        {/* COEFFICIENT */}
-
-                        <Td>
-                          <span
-                            style={{
-                              display:
-                                "inline-flex",
-                              alignItems:
-                                "center",
-                              justifyContent:
-                                "center",
-                              minWidth:
-                                "42px",
-                              padding:
-                                "6px 10px",
-                              background:
-                                theme.primaryLight,
-                              color:
-                                theme.primaryDark,
-                              borderRadius:
-                                "8px",
-                              fontWeight:
-                                800,
-                            }}
-                          >
-                            {attribution
-                              .coefficient ??
-                              1}
-                          </span>
-                        </Td>
-
-                        {/* VOLUME */}
-
-                        <Td>
-                          <span
-                            style={{
-                              fontWeight:
-                                700,
-                            }}
-                          >
-                            {attribution
-                              .volume_horaire ??
-                              0}{" "}
-                            h
-                          </span>
-                        </Td>
-
-                        {/* STATUT */}
-
-                        <Td>
-                          <span
-                            style={{
-                              display:
-                                "inline-flex",
-                              alignItems:
-                                "center",
-                              gap:
-                                "6px",
-                              padding:
-                                "6px 10px",
-                              borderRadius:
-                                "999px",
-                              background:
-                                attribution.actif
-                                  ? theme.successLight
-                                  : "#f1f5f9",
-                              color:
-                                attribution.actif
-                                  ? "#166534"
-                                  : theme.muted,
-                              fontWeight:
-                                700,
-                              fontSize:
-                                "12px",
+                              border: "none",
+                              background: attribution.actif
+                                ? theme.warningLight
+                                : theme.successLight,
+                              color: attribution.actif
+                                ? "#c2410c"
+                                : "#166534",
+                              borderRadius: "8px",
+                              padding: "8px 10px",
+                              cursor: "pointer",
+                              fontWeight: 700,
                             }}
                           >
                             {attribution.actif
-                              ? "● Active"
-                              : "● Inactive"}
-                          </span>
-                        </Td>
-
-                        {/* DATE */}
-
-                        <Td>
-                          {formatDate(
-                            attribution.created_at,
-                          )}
-                        </Td>
-
-                        {/* ACTIONS */}
-
-                        <Td align="right">
-                          <div
-                            style={{
-                              display:
-                                "flex",
-                              justifyContent:
-                                "flex-end",
-                              gap:
-                                "7px",
-                              flexWrap:
-                                "wrap",
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                ouvrirEdition(
-                                  attribution,
-                                )
-                              }
-                              style={{
-                                border:
-                                  "none",
-                                background:
-                                  theme.primaryLight,
-                                color:
-                                  theme.primaryDark,
-                                borderRadius:
-                                  "8px",
-                                padding:
-                                  "8px 10px",
-                                cursor:
-                                  "pointer",
-                                fontWeight:
-                                  700,
-                              }}
-                            >
-                              ✏️ Modifier
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                changerStatut(
-                                  attribution,
-                                )
-                              }
-                              style={{
-                                border:
-                                  "none",
-                                background:
-                                  attribution.actif
-                                    ? theme.warningLight
-                                    : theme.successLight,
-                                color:
-                                  attribution.actif
-                                    ? "#c2410c"
-                                    : "#166534",
-                                borderRadius:
-                                  "8px",
-                                padding:
-                                  "8px 10px",
-                                cursor:
-                                  "pointer",
-                                fontWeight:
-                                  700,
-                              }}
-                            >
-                              {attribution.actif
-                                ? "⏸ Désactiver"
-                                : "▶ Activer"}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                supprimerAttribution(
-                                  attribution,
-                                )
-                              }
-                              style={{
-                                border:
-                                  "none",
-                                background:
-                                  theme.dangerLight,
-                                color:
-                                  theme.danger,
-                                borderRadius:
-                                  "8px",
-                                padding:
-                                  "8px 10px",
-                                cursor:
-                                  "pointer",
-                                fontWeight:
-                                  700,
-                              }}
-                            >
-                              🗑 Supprimer
-                            </button>
-                          </div>
-                        </Td>
-                      </tr>
-                    ),
-                  )}
+                              ? "⏸ Désactiver"
+                              : "▶ Activer"}
+                          </button>
+                        </div>
+                      </Td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -2349,18 +1672,15 @@ function Field({
     <label
       style={{
         display: "flex",
-        flexDirection:
-          "column",
+        flexDirection: "column",
         gap: "7px",
       }}
     >
       <span
         style={{
-          fontSize:
-            "13px",
+          fontSize: "13px",
           fontWeight: 700,
-          color:
-            theme.text,
+          color: theme.text,
         }}
       >
         {label}
@@ -2369,61 +1689,37 @@ function Field({
       {textarea ? (
         <textarea
           value={value}
-          onChange={(e) =>
-            onChange(
-              e.target.value,
-            )
-          }
-          placeholder={
-            placeholder
-          }
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
           rows={4}
           style={{
             width: "100%",
-            boxSizing:
-              "border-box",
-            padding:
-              "12px 14px",
-            border:
-              `1px solid ${theme.border}`,
-            borderRadius:
-              "10px",
+            boxSizing: "border-box",
+            padding: "12px 14px",
+            border: `1px solid ${theme.border}`,
+            borderRadius: "10px",
             outline: "none",
-            fontSize:
-              "14px",
-            resize:
-              "vertical",
-            fontFamily:
-              "inherit",
+            fontSize: "14px",
+            resize: "vertical",
+            fontFamily: "inherit",
           }}
         />
       ) : (
         <input
           type={type}
           value={value}
-          onChange={(e) =>
-            onChange(
-              e.target.value,
-            )
-          }
-          placeholder={
-            placeholder
-          }
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
           min={min}
           step={step}
           style={{
             width: "100%",
-            boxSizing:
-              "border-box",
-            padding:
-              "12px 14px",
-            border:
-              `1px solid ${theme.border}`,
-            borderRadius:
-              "10px",
+            boxSizing: "border-box",
+            padding: "12px 14px",
+            border: `1px solid ${theme.border}`,
+            borderRadius: "10px",
             outline: "none",
-            fontSize:
-              "14px",
+            fontSize: "14px",
           }}
         />
       )}
@@ -2443,27 +1739,22 @@ function SelectField({
 }: {
   label: string
   value: string
-  onChange: (
-    value: string,
-  ) => void
+  onChange: (value: string) => void
   children: React.ReactNode
 }) {
   return (
     <label
       style={{
         display: "flex",
-        flexDirection:
-          "column",
+        flexDirection: "column",
         gap: "7px",
       }}
     >
       <span
         style={{
-          fontSize:
-            "13px",
+          fontSize: "13px",
           fontWeight: 700,
-          color:
-            theme.text,
+          color: theme.text,
         }}
       >
         {label}
@@ -2471,14 +1762,8 @@ function SelectField({
 
       <select
         value={value}
-        onChange={(e) =>
-          onChange(
-            e.target.value,
-          )
-        }
-        style={
-          selectStyle
-        }
+        onChange={(e) => onChange(e.target.value)}
+        style={selectStyle}
       >
         {children}
       </select>
@@ -2502,39 +1787,28 @@ function StatCard({
   return (
     <div
       style={{
-        background:
-          theme.card,
-        border:
-          `1px solid ${theme.border}`,
-        borderRadius:
-          "16px",
-        padding:
-          "18px",
-        boxShadow:
-          "0 8px 25px rgba(15, 23, 42, 0.05)",
+        background: theme.card,
+        border: `1px solid ${theme.border}`,
+        borderRadius: "16px",
+        padding: "18px",
+        boxShadow: "0 8px 25px rgba(15, 23, 42, 0.05)",
       }}
     >
       <div
         style={{
           display: "flex",
-          justifyContent:
-            "space-between",
-          alignItems:
-            "center",
+          justifyContent: "space-between",
+          alignItems: "center",
           gap: "12px",
         }}
       >
         <div>
           <div
             style={{
-              color:
-                theme.muted,
-              fontSize:
-                "13px",
-              fontWeight:
-                600,
-              marginBottom:
-                "6px",
+              color: theme.muted,
+              fontSize: "13px",
+              fontWeight: 600,
+              marginBottom: "6px",
             }}
           >
             {title}
@@ -2542,10 +1816,8 @@ function StatCard({
 
           <div
             style={{
-              fontSize:
-                "27px",
-              fontWeight:
-                800,
+              fontSize: "27px",
+              fontWeight: 800,
             }}
           >
             {value}
@@ -2556,17 +1828,12 @@ function StatCard({
           style={{
             width: "48px",
             height: "48px",
-            borderRadius:
-              "14px",
-            background:
-              theme.primaryLight,
+            borderRadius: "14px",
+            background: theme.primaryLight,
             display: "flex",
-            alignItems:
-              "center",
-            justifyContent:
-              "center",
-            fontSize:
-              "23px",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: "23px",
           }}
         >
           {icon}
@@ -2585,30 +1852,19 @@ function Th({
   align = "left",
 }: {
   children: React.ReactNode
-  align?:
-    | "left"
-    | "center"
-    | "right"
+  align?: "left" | "center" | "right"
 }) {
   return (
     <th
       style={{
-        padding:
-          "13px 14px",
-        textAlign:
-          align,
-        fontSize:
-          "12px",
-        textTransform:
-          "uppercase",
-        letterSpacing:
-          "0.03em",
-        color:
-          theme.muted,
-        fontWeight:
-          800,
-        whiteSpace:
-          "nowrap",
+        padding: "13px 14px",
+        textAlign: align,
+        fontSize: "12px",
+        textTransform: "uppercase",
+        letterSpacing: "0.03em",
+        color: theme.muted,
+        fontWeight: 800,
+        whiteSpace: "nowrap",
       }}
     >
       {children}
@@ -2625,22 +1881,15 @@ function Td({
   align = "left",
 }: {
   children: React.ReactNode
-  align?:
-    | "left"
-    | "center"
-    | "right"
+  align?: "left" | "center" | "right"
 }) {
   return (
     <td
       style={{
-        padding:
-          "14px",
-        textAlign:
-          align,
-        fontSize:
-          "14px",
-        verticalAlign:
-          "middle",
+        padding: "14px",
+        textAlign: align,
+        fontSize: "14px",
+        verticalAlign: "middle",
       }}
     >
       {children}
@@ -2654,32 +1903,21 @@ function Td({
 
 const inputStyle: CSSProperties = {
   width: "100%",
-  boxSizing:
-    "border-box",
-  padding:
-    "12px 14px",
-  border:
-    `1px solid ${theme.border}`,
-  borderRadius:
-    "10px",
+  boxSizing: "border-box",
+  padding: "12px 14px",
+  border: `1px solid ${theme.border}`,
+  borderRadius: "10px",
   outline: "none",
-  fontSize:
-    "14px",
+  fontSize: "14px",
 }
 
 const selectStyle: CSSProperties = {
   width: "100%",
-  boxSizing:
-    "border-box",
-  padding:
-    "12px 14px",
-  border:
-    `1px solid ${theme.border}`,
-  borderRadius:
-    "10px",
-  background:
-    "#ffffff",
+  boxSizing: "border-box",
+  padding: "12px 14px",
+  border: `1px solid ${theme.border}`,
+  borderRadius: "10px",
+  background: "#ffffff",
   outline: "none",
-  fontSize:
-    "14px",
+  fontSize: "14px",
 }

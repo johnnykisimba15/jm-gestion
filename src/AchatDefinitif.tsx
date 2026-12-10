@@ -36,7 +36,7 @@ interface DemandeAchat {
 // CONSTANTES
 // ============================================================
 
-const PRIX_ACHAT_DEFINITIF = 250
+const PRIX_ACHAT_DEFINITIF = 500
 
 const DEVISE = "USD"
 

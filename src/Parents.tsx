@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -7,11 +8,8 @@ import {
   type FormEvent,
 } from "react"
 
+import ExcelJS from "exceljs"
 import { supabase } from "./lib/supabaseClient"
-
-// ============================================================
-// TYPES
-// ============================================================
 
 type ParentsProps = {
   establishmentId: string
@@ -20,21 +18,17 @@ type ParentsProps = {
 
 type Parent = {
   id: string
-  establishmentId: string
+  establishment_id: string
   nom: string
   postnom: string
   prenom: string
-  sexe: string
   telephone: string
-  telephoneSecondaire: string
-  whatsapp: string
   email: string
   adresse: string
   profession: string
-  lienParente: string
-  actif: boolean
-  createdAt: string
-  updatedAt: string
+  created_at: string
+  auth_user_id: string | null
+  statut_compte: string
 }
 
 type Eleve = {
@@ -44,7 +38,6 @@ type Eleve = {
   prenom: string
   matricule: string
   classe: string
-  classeId: string
   parentId: string
 }
 
@@ -52,56 +45,42 @@ type ParentForm = {
   nom: string
   postnom: string
   prenom: string
-  sexe: string
   telephone: string
-  telephoneSecondaire: string
-  whatsapp: string
   email: string
   adresse: string
   profession: string
-  lienParente: string
-  actif: boolean
 }
 
 type RawRecord = Record<string, unknown>
 
-// ============================================================
-// HELPERS
-// ============================================================
-
-function texte(value: unknown): string {
-  if (value === null || value === undefined) return ""
-  return String(value)
+type Invitation = {
+  invitation_token: string
+  expires_at: string
 }
 
-function boolValue(value: unknown, fallback = true): boolean {
-  if (value === null || value === undefined) return fallback
+const formulaireVide: ParentForm = {
+  nom: "",
+  postnom: "",
+  prenom: "",
+  telephone: "",
+  email: "",
+  adresse: "",
+  profession: "",
+}
 
-  if (typeof value === "boolean") return value
+function texte(value: unknown): string {
+  return value == null ? "" : String(value)
+}
 
-  if (typeof value === "string") {
-    const normalized = value.toLowerCase().trim()
-
-    if (
-      normalized === "false" ||
-      normalized === "0" ||
-      normalized === "non" ||
-      normalized === "inactive"
-    ) {
-      return false
-    }
-
-    if (
-      normalized === "true" ||
-      normalized === "1" ||
-      normalized === "oui" ||
-      normalized === "active"
-    ) {
-      return true
-    }
-  }
-
-  return Boolean(value)
+function nomComplet(parent: {
+  nom: string
+  postnom: string
+  prenom: string
+}): string {
+  return [parent.nom, parent.postnom, parent.prenom]
+    .filter(Boolean)
+    .join(" ")
+    .trim()
 }
 
 function dateCourte(value: string): string {
@@ -111,158 +90,39 @@ function dateCourte(value: string): string {
 
   if (Number.isNaN(date.getTime())) return value
 
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  })
+  return date.toLocaleDateString("fr-FR")
 }
 
-function nomCompletParent(parent: Parent): string {
-  return [
-    parent.nom,
-    parent.postnom,
-    parent.prenom,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .trim()
-}
-
-function nomCompletEleve(eleve: Eleve): string {
-  return [
-    eleve.nom,
-    eleve.postnom,
-    eleve.prenom,
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .trim()
-}
-
-function normalizeParent(row: RawRecord): Parent {
+function normaliserParent(row: RawRecord): Parent {
   return {
     id: texte(row.id),
-
-    establishmentId: texte(
-      row.establishment_id ??
-        row.etablissement_id ??
-        row.establishmentId,
-    ),
-
-    nom: texte(
-      row.nom ??
-        row.last_name ??
-        row.nom_famille,
-    ),
-
-    postnom: texte(
-      row.postnom ??
-        row.middle_name,
-    ),
-
-    prenom: texte(
-      row.prenom ??
-        row.first_name,
-    ),
-
-    sexe: texte(
-      row.sexe ??
-        row.gender,
-    ),
-
-    telephone: texte(
-      row.telephone ??
-        row.phone ??
-        row.telephone_principal,
-    ),
-
-    telephoneSecondaire: texte(
-      row.telephone_secondaire ??
-        row.phone_secondary ??
-        row.telephone2,
-    ),
-
-    whatsapp: texte(
-      row.whatsapp ??
-        row.whatsapp_number,
-    ),
-
-    email: texte(row.email),
-
-    adresse: texte(
-      row.adresse ??
-        row.address,
-    ),
-
-    profession: texte(
-      row.profession ??
-        row.metier,
-    ),
-
-    lienParente: texte(
-      row.lien_parente ??
-        row.lien_parent ??
-        row.relation ??
-        row.relationship,
-    ),
-
-    actif: boolValue(
-      row.actif ??
-        row.active ??
-        row.est_actif,
-      true,
-    ),
-
-    createdAt: texte(
-      row.created_at ??
-        row.date_creation,
-    ),
-
-    updatedAt: texte(
-      row.updated_at ??
-        row.date_modification,
-    ),
-  }
-}
-
-function normalizeEleve(row: RawRecord): Eleve {
-  return {
-    id: texte(row.id),
-
+    establishment_id: texte(row.establishment_id),
     nom: texte(row.nom),
-
     postnom: texte(row.postnom),
-
     prenom: texte(row.prenom),
-
-    matricule: texte(
-      row.matricule ??
-        row.numero_matricule,
-    ),
-
-    classe: texte(
-      row.classe ??
-        row.nom_classe,
-    ),
-
-    classeId: texte(
-      row.classe_id ??
-        row.class_id,
-    ),
-
-    parentId: texte(
-      row.parent_id ??
-        row.id_parent ??
-        row.tuteur_id ??
-        row.parent,
-    ),
+    telephone: texte(row.telephone),
+    email: texte(row.email),
+    adresse: texte(row.adresse),
+    profession: texte(row.profession),
+    created_at: texte(row.created_at),
+    auth_user_id: texte(row.auth_user_id) || null,
+    statut_compte: texte(row.statut_compte) || "non_invite",
   }
 }
 
-// ============================================================
-// COMPOSANT PRINCIPAL
-// ============================================================
+function normaliserEleve(row: RawRecord): Eleve {
+  return {
+    id: texte(row.id),
+    nom: texte(row.nom),
+    postnom: texte(row.postnom),
+    prenom: texte(row.prenom),
+    matricule: texte(row.matricule ?? row.numero_matricule),
+    classe: texte(row.classe ?? row.nom_classe),
+    parentId: texte(
+      row.parent_id ?? row.id_parent ?? row.tuteur_id ?? row.parent,
+    ),
+  }
+}
 
 export default function Parents({
   establishmentId,
@@ -270,43 +130,41 @@ export default function Parents({
 }: ParentsProps) {
   const [parents, setParents] = useState<Parent[]>([])
   const [eleves, setEleves] = useState<Eleve[]>([])
-
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
-
   const [search, setSearch] = useState("")
-  const [filterSexe, setFilterSexe] = useState("TOUS")
-  const [filterStatut, setFilterStatut] = useState("TOUS")
-  const [filterLien, setFilterLien] = useState("TOUS")
-
   const [showForm, setShowForm] = useState(false)
-  const [editingParent, setEditingParent] =
-    useState<Parent | null>(null)
+  const [editingParent, setEditingParent] = useState<Parent | null>(null)
+  const [selectedParent, setSelectedParent] = useState<Parent | null>(null)
+  const [form, setForm] = useState<ParentForm>(formulaireVide)
+  const [etablissement, setEtablissement] = useState<RawRecord | null>(null)
 
-  const [selectedParent, setSelectedParent] =
-    useState<Parent | null>(null)
+  useEffect(() => {
+    let actif = true
 
-  const [form, setForm] = useState<ParentForm>({
-    nom: "",
-    postnom: "",
-    prenom: "",
-    sexe: "",
-    telephone: "",
-    telephoneSecondaire: "",
-    whatsapp: "",
-    email: "",
-    adresse: "",
-    profession: "",
-    lienParente: "",
-    actif: true,
-  })
+    async function chargerEtablissement() {
+      const { data, error: erreur } = await supabase
+        .from("etablissements")
+        .select("nom, ville, telephone, email, responsable_nom")
+        .eq("id", establishmentId)
+        .maybeSingle()
 
-  // ==========================================================
-  // CHARGEMENT
-  // ==========================================================
+      if (!actif) return
+      if (!erreur && data) setEtablissement(data as RawRecord)
+    }
+
+    void chargerEtablissement()
+    return () => {
+      actif = false
+    }
+  }, [establishmentId])
+
+  const [invitingParentId, setInvitingParentId] = useState<string | null>(null)
+  const [invitationUrl, setInvitationUrl] = useState("")
+  const [invitationParent, setInvitationParent] = useState<Parent | null>(null)
+  const [invitationExpiry, setInvitationExpiry] = useState("")
 
   const chargerDonnees = useCallback(async () => {
     if (!establishmentId) {
@@ -319,13 +177,12 @@ export default function Parents({
     setError("")
 
     try {
-      const [
-        parentsResponse,
-        elevesResponse,
-      ] = await Promise.all([
+      const [parentsResponse, elevesResponse] = await Promise.all([
         supabase
           .from("parents")
-          .select("*")
+          .select(
+            "id, establishment_id, nom, postnom, prenom, telephone, email, adresse, profession, created_at, auth_user_id, statut_compte",
+          )
           .eq("establishment_id", establishmentId)
           .order("nom", { ascending: true }),
 
@@ -338,38 +195,29 @@ export default function Parents({
 
       if (parentsResponse.error) {
         throw new Error(
-          parentsResponse.error.message,
+          `Chargement des parents : ${parentsResponse.error.message}`,
         )
       }
 
       if (elevesResponse.error) {
         throw new Error(
-          elevesResponse.error.message,
+          `Chargement des élèves : ${elevesResponse.error.message}`,
         )
       }
 
-      const parentsData = (
-        parentsResponse.data ?? []
-      ) as RawRecord[]
-
-      const elevesData = (
-        elevesResponse.data ?? []
-      ) as RawRecord[]
-
       setParents(
-        parentsData.map(normalizeParent),
+        ((parentsResponse.data ?? []) as RawRecord[]).map(normaliserParent),
       )
 
       setEleves(
-        elevesData.map(normalizeEleve),
+        ((elevesResponse.data ?? []) as RawRecord[]).map(normaliserEleve),
       )
     } catch (err) {
-      const messageErreur =
+      setError(
         err instanceof Error
           ? err.message
-          : "Impossible de charger les parents."
-
-      setError(messageErreur)
+          : "Impossible de charger les données.",
+      )
     } finally {
       setLoading(false)
     }
@@ -379,28 +227,27 @@ export default function Parents({
     void chargerDonnees()
   }, [chargerDonnees])
 
-  // ==========================================================
-  // FORMULAIRE
-  // ==========================================================
+  const parentsFiltres = useMemo(() => {
+    const recherche = search.trim().toLocaleLowerCase("fr")
+
+    if (!recherche) return parents
+
+    return parents.filter((parent) =>
+      [
+        nomComplet(parent),
+        parent.telephone,
+        parent.email,
+        parent.adresse,
+        parent.profession,
+      ].some((valeur) =>
+        valeur.toLocaleLowerCase("fr").includes(recherche),
+      ),
+    )
+  }, [parents, search])
 
   function ouvrirAjout() {
     setEditingParent(null)
-
-    setForm({
-      nom: "",
-      postnom: "",
-      prenom: "",
-      sexe: "",
-      telephone: "",
-      telephoneSecondaire: "",
-      whatsapp: "",
-      email: "",
-      adresse: "",
-      profession: "",
-      lienParente: "",
-      actif: true,
-    })
-
+    setForm({ ...formulaireVide })
     setError("")
     setMessage("")
     setShowForm(true)
@@ -413,16 +260,10 @@ export default function Parents({
       nom: parent.nom,
       postnom: parent.postnom,
       prenom: parent.prenom,
-      sexe: parent.sexe,
       telephone: parent.telephone,
-      telephoneSecondaire:
-        parent.telephoneSecondaire,
-      whatsapp: parent.whatsapp,
       email: parent.email,
       adresse: parent.adresse,
       profession: parent.profession,
-      lienParente: parent.lienParente,
-      actif: parent.actif,
     })
 
     setError("")
@@ -432,30 +273,19 @@ export default function Parents({
 
   function fermerFormulaire() {
     if (saving) return
-
     setShowForm(false)
     setEditingParent(null)
   }
 
-  function modifierFormulaire(
-    field: keyof ParentForm,
-    value: string | boolean,
+  function modifierChamp(
+    champ: keyof ParentForm,
+    valeur: string,
   ) {
-    setForm((ancien) => ({
-      ...ancien,
-      [field]: value,
-    }))
+    setForm((ancien) => ({ ...ancien, [champ]: valeur }))
   }
 
-  // ==========================================================
-  // ENREGISTREMENT
-  // ==========================================================
-
-  async function enregistrerParent(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function enregistrerParent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     setError("")
     setMessage("")
 
@@ -464,13 +294,8 @@ export default function Parents({
       return
     }
 
-    if (
-      !form.telephone.trim() &&
-      !form.email.trim()
-    ) {
-      setError(
-        "Veuillez renseigner au moins un numéro de téléphone ou une adresse e-mail.",
-      )
+    if (!form.telephone.trim() && !form.email.trim()) {
+      setError("Renseigne au moins un numéro de téléphone ou une adresse e-mail.")
       return
     }
 
@@ -482,369 +307,601 @@ export default function Parents({
         nom: form.nom.trim(),
         postnom: form.postnom.trim(),
         prenom: form.prenom.trim(),
-        sexe: form.sexe,
         telephone: form.telephone.trim(),
-        telephone_secondaire:
-          form.telephoneSecondaire.trim(),
-        whatsapp: form.whatsapp.trim(),
         email: form.email.trim(),
         adresse: form.adresse.trim(),
         profession: form.profession.trim(),
-        lien_parente: form.lienParente,
-        actif: form.actif,
       }
 
       if (editingParent) {
-        const { error: updateError } =
-          await supabase
-            .from("parents")
-            .update(payload)
-            .eq("id", editingParent.id)
-            .eq(
-              "establishment_id",
-              establishmentId,
-            )
+        const { error: updateError } = await supabase
+          .from("parents")
+          .update(payload)
+          .eq("id", editingParent.id)
+          .eq("establishment_id", establishmentId)
 
-        if (updateError) {
-          throw new Error(updateError.message)
-        }
+        if (updateError) throw new Error(updateError.message)
 
-        setMessage(
-          "Parent modifié avec succès.",
-        )
+        setMessage("Parent modifié avec succès.")
       } else {
-        const { error: insertError } =
-          await supabase
-            .from("parents")
-            .insert(payload)
+        const { error: insertError } = await supabase
+          .from("parents")
+          .insert(payload)
 
-        if (insertError) {
-          throw new Error(insertError.message)
-        }
+        if (insertError) throw new Error(insertError.message)
 
-        setMessage(
-          "Parent ajouté avec succès.",
-        )
+        setMessage("Parent ajouté avec succès.")
       }
 
       setShowForm(false)
       setEditingParent(null)
+      setForm({ ...formulaireVide })
 
       await chargerDonnees()
     } catch (err) {
-      const messageErreur =
+      setError(
         err instanceof Error
           ? err.message
-          : "Impossible d'enregistrer le parent."
-
-      setError(messageErreur)
+          : "Impossible d'enregistrer le parent.",
+      )
     } finally {
       setSaving(false)
     }
   }
 
-  // ==========================================================
-  // SUPPRESSION
-  // ==========================================================
+  function enfantsDuParent(parentId: string) {
+    return eleves.filter((eleve) => eleve.parentId === parentId)
+  }
+
+  async function inviterParent(parent: Parent) {
+    setError("")
+    setMessage("")
+    setInvitationUrl("")
+
+    if (!parent.email.trim()) {
+      setError("Ajoute d'abord une adresse e-mail à la fiche de ce parent.")
+      return
+    }
+
+    if (parent.auth_user_id) {
+      setError("Ce parent possède déjà un compte actif.")
+      return
+    }
+
+    setInvitingParentId(parent.id)
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        "jm_creer_invitation_parent",
+        {
+          p_parent_id: parent.id,
+        },
+      )
+
+      if (rpcError) {
+        throw new Error(rpcError.message)
+      }
+
+      const invitation = (
+        Array.isArray(data) ? data[0] : data
+      ) as Invitation | null
+
+      if (!invitation?.invitation_token) {
+        throw new Error("Supabase n'a pas retourné de jeton d'invitation.")
+      }
+
+      const url = new URL(
+        "/espace-parent/inscription",
+        window.location.origin,
+      )
+
+      url.searchParams.set("token", invitation.invitation_token)
+
+      setInvitationUrl(url.toString())
+      setInvitationParent(parent)
+      setInvitationExpiry(invitation.expires_at)
+
+      setMessage(
+        `Invitation créée pour ${nomComplet(parent)}.`,
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible de créer l'invitation.",
+      )
+    } finally {
+      setInvitingParentId(null)
+    }
+  }
+
+  async function copierInvitation() {
+    if (!invitationUrl) return
+
+    try {
+      await navigator.clipboard.writeText(invitationUrl)
+      setMessage("Lien d'inscription copié avec succès.")
+    } catch {
+      setError(
+        "Impossible de copier automatiquement le lien. Sélectionne le lien pour le copier manuellement.",
+      )
+    }
+  }
+
+  function partagerInvitationWhatsApp() {
+    if (!invitationUrl || !invitationParent) return
+
+    const telephone = invitationParent.telephone.replace(/\D/g, "")
+
+    if (!telephone) {
+      setError("Aucun numéro de téléphone n'est renseigné.")
+      return
+    }
+
+    const texteWhatsApp =
+      `Bonjour ${nomComplet(invitationParent)}, voici votre lien personnel ` +
+      `pour créer votre compte parent JM SCHOOL : ${invitationUrl}. ` +
+      `Ce lien est valable pendant 7 jours.`
+
+    const urlWhatsApp =
+      `https://wa.me/${telephone}?text=${encodeURIComponent(texteWhatsApp)}`
+
+    window.open(urlWhatsApp, "_blank", "noopener,noreferrer")
+  }
 
   async function supprimerParent(parent: Parent) {
-    const confirmation = window.confirm(
-      `Voulez-vous vraiment supprimer ${nomCompletParent(parent)} ?`,
-    )
+    const nom = nomComplet(parent) || "ce parent"
 
-    if (!confirmation) return
+    if (
+      !window.confirm(
+        `Voulez-vous vraiment supprimer ${nom} ? Cette action est irréversible.`,
+      )
+    ) {
+      return
+    }
 
     setError("")
     setMessage("")
 
     try {
-      const enfants = eleves.filter(
-        (eleve) =>
-          eleve.parentId === parent.id,
-      )
+      const enfants = enfantsDuParent(parent.id)
 
       if (enfants.length > 0) {
         setError(
-          "Ce parent est encore lié à un ou plusieurs élèves. Désactivez-le plutôt que de le supprimer.",
+          "Ce parent semble lié à un ou plusieurs élèves. Il ne sera pas supprimé. Vérifie la liaison dans la fiche de l'élève.",
         )
         return
       }
 
-      const { error: deleteError } =
-        await supabase
-          .from("parents")
-          .delete()
-          .eq("id", parent.id)
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-
-      if (deleteError) {
-        throw new Error(deleteError.message)
+      if (parent.auth_user_id) {
+        setError(
+          "Ce parent possède un compte actif. Désactive d'abord son accès avant de supprimer sa fiche.",
+        )
+        return
       }
 
-      setMessage(
-        "Parent supprimé avec succès.",
-      )
+      const { data, error: deleteError } = await supabase
+        .from("parents")
+        .delete()
+        .eq("id", parent.id)
+        .eq("establishment_id", establishmentId)
+        .select("id")
 
-      if (
-        selectedParent?.id === parent.id
-      ) {
+      if (deleteError) throw new Error(deleteError.message)
+
+      if (!data || data.length === 0) {
+        throw new Error(
+          "Aucun parent supprimé. Vérifie les droits d'accès Supabase et l'établissement sélectionné.",
+        )
+      }
+
+      if (selectedParent?.id === parent.id) {
         setSelectedParent(null)
       }
 
+      setMessage("Parent supprimé avec succès.")
       await chargerDonnees()
     } catch (err) {
-      const messageErreur =
+      setError(
         err instanceof Error
           ? err.message
-          : "Impossible de supprimer le parent."
-
-      setError(messageErreur)
+          : "Impossible de supprimer le parent.",
+      )
     }
   }
 
-  // ==========================================================
-  // ACTIVATION / DÉSACTIVATION
-  // ==========================================================
-
-  async function changerStatut(
-    parent: Parent,
-  ) {
-    setError("")
-    setMessage("")
-
+  async function exporterExcel() {
     try {
-      const { error: updateError } =
-        await supabase
-          .from("parents")
-          .update({
-            actif: !parent.actif,
-          })
-          .eq("id", parent.id)
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
+      setError("")
+      setMessage("")
 
-      if (updateError) {
-        throw new Error(updateError.message)
-      }
+      const workbook = new ExcelJS.Workbook()
+      workbook.creator = "JM DIGITAL - JM GESTION"
+      workbook.subject = "Liste des parents et tuteurs"
+      workbook.title = "Liste des parents - JM SCHOOL"
+      workbook.created = new Date()
 
-      setMessage(
-        parent.actif
-          ? "Parent désactivé."
-          : "Parent activé.",
-      )
+      const sheet = workbook.addWorksheet("Liste des parents", {
+        views: [{ state: "frozen", ySplit: 6 }],
+        pageSetup: {
+          paperSize: 9,
+          orientation: "landscape",
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+          margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+        },
+      })
 
-      await chargerDonnees()
+      sheet.columns = [
+        { key: "numero", width: 8 },
+        { key: "nom", width: 28 },
+        { key: "telephone", width: 20 },
+        { key: "email", width: 32 },
+        { key: "profession", width: 22 },
+        { key: "eleves", width: 14 },
+        { key: "compte", width: 19 },
+        { key: "date", width: 17 },
+        { key: "adresse", width: 42 },
+      ]
+
+      const nomEtablissement = texte(etablissement?.nom) || "ÉTABLISSEMENT SCOLAIRE"
+      sheet.mergeCells("A1:I1")
+      sheet.getCell("A1").value = nomEtablissement.toUpperCase()
+      sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF5F0F0F" } }
+      sheet.getCell("A1").alignment = { horizontal: "center" }
+
+      sheet.mergeCells("A2:I2")
+      sheet.getCell("A2").value = [texte(etablissement?.ville), texte(etablissement?.telephone), texte(etablissement?.email)].filter(Boolean).join("  |  ")
+      sheet.getCell("A2").font = { name: "Arial", size: 10, color: { argb: "FF555555" } }
+      sheet.getCell("A2").alignment = { horizontal: "center" }
+
+      sheet.mergeCells("A3:I3")
+      sheet.getCell("A3").value = "LISTE OFFICIELLE DES PARENTS ET TUTEURS"
+      sheet.getCell("A3").font = { name: "Arial", size: 14, bold: true, color: { argb: "FF5F0F0F" } }
+      sheet.getCell("A3").alignment = { horizontal: "center" }
+
+      sheet.mergeCells("A4:I4")
+      sheet.getCell("A4").value = `Date d'édition : ${new Date().toLocaleDateString("fr-FR")} | Nombre de parents : ${parentsFiltres.length}`
+      sheet.getCell("A4").font = { name: "Arial", size: 10, italic: true }
+      sheet.getCell("A4").alignment = { horizontal: "center" }
+
+      const entetes = ["N°", "Nom complet", "Téléphone", "E-mail", "Profession", "Élèves liés", "Compte parent", "Date d'ajout", "Adresse"]
+      const headerRow = sheet.getRow(6)
+      entetes.forEach((entete, index) => {
+        const cell = headerRow.getCell(index + 1)
+        cell.value = entete
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 }
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F1D1D" } }
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
+        cell.border = {
+          top: { style: "thin", color: { argb: "FF6B1717" } },
+          bottom: { style: "thin", color: { argb: "FF6B1717" } },
+          left: { style: "thin", color: { argb: "FFDDDDDD" } },
+          right: { style: "thin", color: { argb: "FFDDDDDD" } },
+        }
+      })
+      headerRow.height = 28
+
+      parentsFiltres.forEach((parent, index) => {
+        const row = sheet.addRow([
+          index + 1,
+          nomComplet(parent) || "Sans nom",
+          parent.telephone || "—",
+          parent.email || "—",
+          parent.profession || "—",
+          enfantsDuParent(parent.id).length,
+          libelleStatut(parent),
+          dateCourte(parent.created_at),
+          parent.adresse || "—",
+        ])
+        row.height = 25
+        row.eachCell((cell) => {
+          cell.font = { name: "Arial", size: 10 }
+          cell.alignment = { vertical: "middle", wrapText: true }
+          cell.border = { bottom: { style: "thin", color: { argb: "FFE2E2E2" } } }
+          if (index % 2 === 1) {
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8EEEE" } }
+          }
+        })
+        row.getCell(1).alignment = { horizontal: "center", vertical: "middle" }
+        row.getCell(6).alignment = { horizontal: "center", vertical: "middle" }
+        row.getCell(7).alignment = { horizontal: "center", vertical: "middle" }
+      })
+
+      const derniereLigne = Math.max(6, sheet.rowCount)
+      if (parentsFiltres.length > 0) sheet.autoFilter = { from: "A6", to: `I${derniereLigne}` }
+      sheet.pageSetup.printArea = `A1:I${derniereLigne}`
+      sheet.pageSetup.printTitlesRow = "1:6"
+      sheet.headerFooter.oddFooter = "&LJM GESTION - JM DIGITAL&CPage &P sur &N&RDocument scolaire"
+
+      const stats = workbook.addWorksheet("Statistiques")
+      stats.columns = [
+        { key: "indicateur", width: 35 },
+        { key: "nombre", width: 20 },
+      ]
+      stats.mergeCells("A1:B1")
+      stats.getCell("A1").value = "STATISTIQUES DES PARENTS"
+      stats.getCell("A1").font = { bold: true, size: 15, color: { argb: "FF5F0F0F" } }
+      stats.getCell("A1").alignment = { horizontal: "center" }
+      stats.addRow(["Indicateur", "Nombre"])
+      const statistiques: Array<[string, number]> = [
+        ["Total des parents", parents.length],
+        ["Parents avec téléphone", parents.filter((p) => Boolean(p.telephone)).length],
+        ["Parents avec e-mail", parents.filter((p) => Boolean(p.email)).length],
+        ["Comptes parents actifs", parents.filter((p) => Boolean(p.auth_user_id)).length],
+        ["Parents invités", parents.filter((p) => p.statut_compte === "invite" && !p.auth_user_id).length],
+        ["Parents non invités", parents.filter((p) => !p.auth_user_id && p.statut_compte !== "invite").length],
+        ["Parents affichés après recherche", parentsFiltres.length],
+      ]
+      statistiques.forEach((item) => stats.addRow(item))
+      stats.getRow(2).eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" } }
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F1D1D" } }
+      })
+      stats.eachRow((row, rowNumber) => {
+        if (rowNumber >= 3) row.eachCell((cell) => {
+          cell.font = { name: "Arial", size: 11 }
+          cell.border = { bottom: { style: "thin", color: { argb: "FFE2E2E2" } } }
+        })
+      })
+
+      const buffer = await workbook.xlsx.writeBuffer()
+      const blob = new Blob([buffer as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
+      const url = URL.createObjectURL(blob)
+      const lien = document.createElement("a")
+      lien.href = url
+      lien.download = `JM_SCHOOL_Liste_Parents_${new Date().toISOString().slice(0, 10)}.xlsx`
+      document.body.appendChild(lien)
+      lien.click()
+      lien.remove()
+      URL.revokeObjectURL(url)
+      setMessage("Le fichier Excel des parents a été téléchargé.")
     } catch (err) {
-      const messageErreur =
-        err instanceof Error
-          ? err.message
-          : "Impossible de modifier le statut."
-
-      setError(messageErreur)
+      setError(err instanceof Error ? `Erreur lors de l'export Excel : ${err.message}` : "Impossible de télécharger le fichier Excel.")
     }
   }
-
-  // ==========================================================
-  // FILTRES
-  // ==========================================================
-
-  const liensDisponibles = useMemo(() => {
-    const valeurs = parents
-      .map((parent) =>
-        parent.lienParente.trim(),
-      )
-      .filter(Boolean)
-
-    return Array.from(
-      new Set(valeurs),
-    ).sort((a, b) =>
-      a.localeCompare(b, "fr"),
-    )
-  }, [parents])
-
-  const parentsFiltres = useMemo(() => {
-    const recherche =
-      search.trim().toLowerCase()
-
-    return parents.filter((parent) => {
-      const nom =
-        nomCompletParent(parent)
-          .toLowerCase()
-
-      const correspondRecherche =
-        !recherche ||
-        nom.includes(recherche) ||
-        parent.telephone
-          .toLowerCase()
-          .includes(recherche) ||
-        parent.email
-          .toLowerCase()
-          .includes(recherche) ||
-        parent.profession
-          .toLowerCase()
-          .includes(recherche)
-
-      const correspondSexe =
-        filterSexe === "TOUS" ||
-        parent.sexe === filterSexe
-
-      const correspondStatut =
-        filterStatut === "TOUS" ||
-        (filterStatut === "ACTIFS"
-          ? parent.actif
-          : !parent.actif)
-
-      const correspondLien =
-        filterLien === "TOUS" ||
-        parent.lienParente === filterLien
-
-      return (
-        correspondRecherche &&
-        correspondSexe &&
-        correspondStatut &&
-        correspondLien
-      )
-    })
-  }, [
-    parents,
-    search,
-    filterSexe,
-    filterStatut,
-    filterLien,
-  ])
-
-  // ==========================================================
-  // STATISTIQUES
-  // ==========================================================
-
-  const statistiques = useMemo(() => {
-    const actifs = parents.filter(
-      (parent) => parent.actif,
-    ).length
-
-    const inactifs =
-      parents.length - actifs
-
-    const parentsAvecWhatsapp =
-      parents.filter(
-        (parent) =>
-          Boolean(parent.whatsapp),
-      ).length
-
-    const parentsAvecEmail =
-      parents.filter(
-        (parent) =>
-          Boolean(parent.email),
-      ).length
-
-    return {
-      total: parents.length,
-      actifs,
-      inactifs,
-      parentsAvecWhatsapp,
-      parentsAvecEmail,
-    }
-  }, [parents])
-
-  // ==========================================================
-  // ENFANTS D'UN PARENT
-  // ==========================================================
-
-  function enfantsDuParent(
-    parentId: string,
-  ) {
-    return eleves.filter(
-      (eleve) =>
-        eleve.parentId === parentId,
-    )
-  }
-
-  // ==========================================================
-  // IMPRESSION
-  // ==========================================================
 
   function imprimerListe() {
     window.print()
   }
 
-  // ==========================================================
-  // RENDU
-  // ==========================================================
+  const styles: Record<string, CSSProperties> = {
+    page: {
+      minHeight: "100vh",
+      background: "#f3f5f9",
+      color: "#172033",
+      padding: 24,
+      fontFamily: "Inter, Arial, sans-serif",
+    },
+    container: {
+      maxWidth: 1400,
+      margin: "0 auto",
+    },
+    header: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 16,
+      flexWrap: "wrap",
+      marginBottom: 22,
+    },
+    title: {
+      margin: "6px 0",
+      fontSize: 29,
+      fontWeight: 800,
+    },
+    muted: {
+      color: "#64748b",
+      fontSize: 13,
+    },
+    button: {
+      border: "1px solid #d8deea",
+      background: "#fff",
+      color: "#243047",
+      borderRadius: 9,
+      padding: "10px 14px",
+      cursor: "pointer",
+      fontWeight: 700,
+    },
+    primary: {
+      border: 0,
+      background: "#b91c1c",
+      color: "#fff",
+      borderRadius: 9,
+      padding: "11px 15px",
+      cursor: "pointer",
+      fontWeight: 750,
+    },
+    card: {
+      background: "#fff",
+      border: "1px solid #e2e8f0",
+      borderRadius: 13,
+      padding: 18,
+      marginBottom: 18,
+      boxShadow: "0 3px 12px rgba(15,23,42,.04)",
+    },
+    stats: {
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))",
+      gap: 12,
+      marginBottom: 18,
+    },
+    stat: {
+      background: "#fff",
+      border: "1px solid #e2e8f0",
+      borderRadius: 12,
+      padding: 17,
+    },
+    statValue: {
+      fontSize: 26,
+      fontWeight: 800,
+      marginTop: 7,
+    },
+    input: {
+      width: "100%",
+      border: "1px solid #cbd5e1",
+      borderRadius: 8,
+      padding: "11px 12px",
+      background: "#fff",
+      color: "#172033",
+      font: "inherit",
+      boxSizing: "border-box",
+    },
+    label: {
+      display: "block",
+      fontSize: 13,
+      fontWeight: 700,
+      marginBottom: 6,
+    },
+    grid: {
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+      gap: 14,
+    },
+    tableWrap: {
+      width: "100%",
+      overflowX: "auto",
+    },
+    table: {
+      width: "100%",
+      minWidth: 850,
+      borderCollapse: "collapse",
+    },
+    th: {
+      background: "#f8fafc",
+      color: "#475569",
+      textAlign: "left",
+      padding: 12,
+      fontSize: 12,
+      borderBottom: "1px solid #e2e8f0",
+    },
+    td: {
+      padding: 12,
+      borderBottom: "1px solid #edf0f5",
+      fontSize: 13,
+      verticalAlign: "top",
+    },
+    overlay: {
+      position: "fixed",
+      inset: 0,
+      zIndex: 1000,
+      background: "rgba(15,23,42,.6)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 16,
+    },
+    modal: {
+      background: "#fff",
+      borderRadius: 15,
+      width: "min(760px,100%)",
+      maxHeight: "90vh",
+      overflowY: "auto",
+      padding: 22,
+      boxShadow: "0 20px 60px rgba(0,0,0,.25)",
+    },
+    field: {
+      marginBottom: 14,
+    },
+    messageError: {
+      padding: 13,
+      borderRadius: 9,
+      background: "#fff1f2",
+      color: "#9f1239",
+      border: "1px solid #fecdd3",
+      marginBottom: 15,
+      whiteSpace: "pre-wrap",
+    },
+    messageSuccess: {
+      padding: 13,
+      borderRadius: 9,
+      background: "#f0fdf4",
+      color: "#166534",
+      border: "1px solid #bbf7d0",
+      marginBottom: 15,
+    },
+    status: {
+      display: "inline-block",
+      padding: "4px 8px",
+      borderRadius: 20,
+      fontSize: 11,
+      fontWeight: 750,
+      background: "#f1f5f9",
+      color: "#475569",
+    },
+  }
+
+  function libelleStatut(parent: Parent) {
+    if (parent.auth_user_id) return "Compte actif"
+    if (parent.statut_compte === "invite") return "Invité"
+    return "Non invité"
+  }
 
   return (
     <div style={styles.page}>
       <div style={styles.container}>
-        {/* ==================================================
-            HEADER
-        ================================================== */}
-
         <header style={styles.header}>
-          <div style={styles.headerLeft}>
+          <div>
             <button
               type="button"
+              style={styles.button}
               onClick={onBack}
-              style={styles.backButton}
               className="no-print"
             >
               ← Retour
             </button>
 
-            <div>
-              <div style={styles.eyebrow}>
-                JM GESTION • ÉCOLE
-              </div>
+            <div style={{ ...styles.muted, marginTop: 14 }}>
+              JM GESTION • ÉCOLE
+            </div>
 
-              <h1 style={styles.title}>
-                👨‍👩‍👧 Parents
-              </h1>
+            <h1 style={styles.title}>👨‍👩‍👧 Parents et tuteurs</h1>
 
-              <p style={styles.subtitle}>
-                Gestion des parents et tuteurs
-                des élèves
-              </p>
+            <div style={styles.muted}>
+              Gestion des coordonnées et des accès à l'espace parent
             </div>
           </div>
 
           <div
-            style={styles.headerActions}
+            style={{ display: "flex", gap: 9, flexWrap: "wrap" }}
             className="no-print"
           >
             <button
               type="button"
+              style={styles.button}
+              onClick={() => void exporterExcel()}
+              className="no-print"
+            >
+              Télécharger Excel
+            </button>
+
+            <button
+              type="button"
+              style={styles.button}
               onClick={imprimerListe}
-              style={styles.secondaryButton}
             >
               🖨️ Imprimer
             </button>
 
             <button
               type="button"
+              style={styles.primary}
               onClick={ouvrirAjout}
-              style={styles.primaryButton}
             >
               ＋ Nouveau parent
             </button>
           </div>
         </header>
 
-        {/* ==================================================
-            MESSAGES
-        ================================================== */}
-
         {error && (
-          <div style={styles.errorBox}>
-            <strong>⚠️ Attention</strong>
-            <span>{error}</span>
+          <div style={styles.messageError} role="alert">
+            <strong>Erreur : </strong>{error}
 
             <button
               type="button"
+              style={{ ...styles.button, float: "right", padding: "2px 8px" }}
               onClick={() => setError("")}
-              style={styles.closeMessage}
               className="no-print"
             >
               ×
@@ -853,14 +910,13 @@ export default function Parents({
         )}
 
         {message && (
-          <div style={styles.successBox}>
-            <strong>✓ Succès</strong>
-            <span>{message}</span>
+          <div style={styles.messageSuccess} role="status">
+            {message}
 
             <button
               type="button"
+              style={{ ...styles.button, float: "right", padding: "2px 8px" }}
               onClick={() => setMessage("")}
-              style={styles.closeMessage}
               className="no-print"
             >
               ×
@@ -868,991 +924,475 @@ export default function Parents({
           </div>
         )}
 
-        {/* ==================================================
-            STATISTIQUES
-        ================================================== */}
+        <div className="print-school-header">
+          <div className="print-school-brand">
+            <strong>{texte(etablissement?.nom) || "ÉTABLISSEMENT SCOLAIRE"}</strong>
+            <div>
+              {[
+                texte(etablissement?.ville),
+                texte(etablissement?.telephone),
+                texte(etablissement?.email),
+              ].filter(Boolean).join(" | ")}
+            </div>
+            {texte(etablissement?.responsable_nom) && (
+              <div>Responsable : {texte(etablissement?.responsable_nom)}</div>
+            )}
+          </div>
+          <div className="print-document-title">LISTE OFFICIELLE DES PARENTS ET TUTEURS</div>
+          <div className="print-document-meta">
+            Date d'impression : {new Date().toLocaleDateString("fr-FR")}
+            {" | "}Nombre de parents : {parentsFiltres.length}
+          </div>
+        </div>
 
-        <section style={styles.statsGrid}>
-          <StatCard
-            icon="👨‍👩‍👧"
-            label="Total parents"
-            value={statistiques.total}
-          />
+        <section style={styles.stats} className="stats">
+          <div style={styles.stat}>
+            <div style={styles.muted}>Total des parents</div>
+            <div style={styles.statValue}>{parents.length}</div>
+          </div>
 
-          <StatCard
-            icon="✓"
-            label="Parents actifs"
-            value={statistiques.actifs}
-          />
+          <div style={styles.stat}>
+            <div style={styles.muted}>Avec téléphone</div>
+            <div style={styles.statValue}>
+              {parents.filter((p) => Boolean(p.telephone)).length}
+            </div>
+          </div>
 
-          <StatCard
-            icon="⏸️"
-            label="Inactifs"
-            value={statistiques.inactifs}
-          />
+          <div style={styles.stat}>
+            <div style={styles.muted}>Avec e-mail</div>
+            <div style={styles.statValue}>
+              {parents.filter((p) => Boolean(p.email)).length}
+            </div>
+          </div>
 
-          <StatCard
-            icon="📱"
-            label="Avec WhatsApp"
-            value={
-              statistiques.parentsAvecWhatsapp
-            }
-          />
-
-          <StatCard
-            icon="✉️"
-            label="Avec e-mail"
-            value={
-              statistiques.parentsAvecEmail
-            }
-          />
+          <div style={styles.stat}>
+            <div style={styles.muted}>Comptes parents actifs</div>
+            <div style={styles.statValue}>
+              {parents.filter((p) => Boolean(p.auth_user_id)).length}
+            </div>
+          </div>
         </section>
 
-        {/* ==================================================
-            FILTRES
-        ================================================== */}
+        <section style={styles.card} className="no-print">
+          <label style={styles.label} htmlFor="recherche-parent">
+            Rechercher un parent
+          </label>
 
-        <section
-          style={styles.filterCard}
-          className="no-print"
-        >
-          <div style={styles.filterHeader}>
-            <div>
-              <h2 style={styles.sectionTitle}>
-                🔎 Recherche et filtres
-              </h2>
+          <input
+            id="recherche-parent"
+            style={styles.input}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Nom, téléphone, e-mail, adresse ou profession..."
+          />
 
-              <p style={styles.sectionDescription}>
-                Recherchez rapidement un parent
-                ou un tuteur.
-              </p>
-            </div>
-
+          {search && (
             <button
               type="button"
-              onClick={() => {
-                setSearch("")
-                setFilterSexe("TOUS")
-                setFilterStatut("TOUS")
-                setFilterLien("TOUS")
-              }}
-              style={styles.resetButton}
+              style={{ ...styles.button, marginTop: 10 }}
+              onClick={() => setSearch("")}
             >
-              Réinitialiser
+              Effacer la recherche
             </button>
-          </div>
-
-          <div style={styles.filtersGrid}>
-            <div style={styles.field}>
-              <label style={styles.label}>
-                Recherche
-              </label>
-
-              <input
-                value={search}
-                onChange={(event) =>
-                  setSearch(
-                    event.target.value,
-                  )
-                }
-                placeholder="Nom, téléphone, e-mail, profession..."
-                style={styles.input}
-              />
-            </div>
-
-            <div style={styles.field}>
-              <label style={styles.label}>
-                Sexe
-              </label>
-
-              <select
-                value={filterSexe}
-                onChange={(event) =>
-                  setFilterSexe(
-                    event.target.value,
-                  )
-                }
-                style={styles.input}
-              >
-                <option value="TOUS">
-                  Tous
-                </option>
-                <option value="M">
-                  Masculin
-                </option>
-                <option value="F">
-                  Féminin
-                </option>
-              </select>
-            </div>
-
-            <div style={styles.field}>
-              <label style={styles.label}>
-                Statut
-              </label>
-
-              <select
-                value={filterStatut}
-                onChange={(event) =>
-                  setFilterStatut(
-                    event.target.value,
-                  )
-                }
-                style={styles.input}
-              >
-                <option value="TOUS">
-                  Tous
-                </option>
-                <option value="ACTIFS">
-                  Actifs
-                </option>
-                <option value="INACTIFS">
-                  Inactifs
-                </option>
-              </select>
-            </div>
-
-            <div style={styles.field}>
-              <label style={styles.label}>
-                Lien de parenté
-              </label>
-
-              <select
-                value={filterLien}
-                onChange={(event) =>
-                  setFilterLien(
-                    event.target.value,
-                  )
-                }
-                style={styles.input}
-              >
-                <option value="TOUS">
-                  Tous
-                </option>
-
-                {liensDisponibles.map(
-                  (lien) => (
-                    <option
-                      key={lien}
-                      value={lien}
-                    >
-                      {lien}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
-          </div>
+          )}
         </section>
 
-        {/* ==================================================
-            TABLEAU
-        ================================================== */}
-
-        <section style={styles.tableCard}>
-          <div style={styles.tableHeader}>
-            <div>
-              <h2 style={styles.sectionTitle}>
-                Liste des parents
-              </h2>
-
-              <p style={styles.sectionDescription}>
-                {parentsFiltres.length} parent
-                {parentsFiltres.length !== 1
-                  ? "s"
-                  : ""}{" "}
-                affiché
-                {parentsFiltres.length !== 1
-                  ? "s"
-                  : ""}
-              </p>
-            </div>
-          </div>
+        <section style={styles.card} className="table-card">
+          <h2 style={{ fontSize: 18, marginTop: 0 }}>
+            Liste des parents
+          </h2>
 
           {loading ? (
-            <div style={styles.loading}>
-              <div style={styles.spinner}>
-                ⟳
-              </div>
-
-              <strong>
-                Chargement des parents...
-              </strong>
-            </div>
-          ) : parentsFiltres.length ===
-            0 ? (
-            <div style={styles.empty}>
-              <div style={styles.emptyIcon}>
-                👨‍👩‍👧
-              </div>
-
-              <h3 style={styles.emptyTitle}>
-                Aucun parent trouvé
-              </h3>
-
-              <p style={styles.emptyText}>
-                Ajoutez un parent ou modifiez
-                vos critères de recherche.
-              </p>
+            <p>Chargement des parents...</p>
+          ) : parentsFiltres.length === 0 ? (
+            <div style={{ padding: "28px 8px", textAlign: "center" }}>
+              <p>Aucun parent trouvé.</p>
 
               <button
                 type="button"
+                style={styles.primary}
                 onClick={ouvrirAjout}
-                style={styles.primaryButton}
                 className="no-print"
               >
                 ＋ Ajouter un parent
               </button>
             </div>
           ) : (
-            <div style={styles.tableWrapper}>
+            <div style={styles.tableWrap} className="table-wrapper">
               <table style={styles.table}>
                 <thead>
                   <tr>
-                    <th style={styles.th}>
-                      Parent
-                    </th>
-
-                    <th style={styles.th}>
-                      Contact
-                    </th>
-
-                    <th style={styles.th}>
-                      Parenté
-                    </th>
-
-                    <th style={styles.th}>
-                      Enfants
-                    </th>
-
-                    <th style={styles.th}>
-                      Profession
-                    </th>
-
-                    <th style={styles.th}>
-                      Statut
-                    </th>
-
-                    <th
-                      style={styles.th}
-                      className="no-print"
-                    >
+                    <th style={styles.th}>Nom complet</th>
+                    <th style={styles.th}>Téléphone</th>
+                    <th style={styles.th}>E-mail</th>
+                    <th style={styles.th}>Profession</th>
+                    <th style={styles.th}>Élèves liés</th>
+                    <th style={styles.th}>Compte parent</th>
+                    <th style={styles.th}>Date d'ajout</th>
+                    <th style={styles.th} className="no-print">
                       Actions
                     </th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {parentsFiltres.map(
-                    (parent) => {
-                      const enfants =
-                        enfantsDuParent(
-                          parent.id,
-                        )
+                  {parentsFiltres.map((parent) => (
+                    <tr key={parent.id}>
+                      <td style={styles.td}>
+                        <strong>{nomComplet(parent) || "Sans nom"}</strong>
 
-                      return (
-                        <tr
-                          key={parent.id}
-                          style={styles.tr}
+                        {parent.adresse && (
+                          <div style={{ ...styles.muted, marginTop: 4 }}>
+                            {parent.adresse}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={styles.td}>
+                        {parent.telephone || "—"}
+                      </td>
+
+                      <td style={styles.td}>
+                        {parent.email || "—"}
+                      </td>
+
+                      <td style={styles.td}>
+                        {parent.profession || "—"}
+                      </td>
+
+                      <td style={styles.td}>
+                        {enfantsDuParent(parent.id).length}
+                      </td>
+
+                      <td style={styles.td}>
+                        <span style={styles.status}>
+                          {libelleStatut(parent)}
+                        </span>
+                      </td>
+
+                      <td style={styles.td}>
+                        {dateCourte(parent.created_at)}
+                      </td>
+
+                      <td style={styles.td} className="no-print">
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: 6,
+                            flexWrap: "wrap",
+                          }}
                         >
-                          <td
-                            style={
-                              styles.td
+                          <button
+                            type="button"
+                            style={{
+                              ...styles.button,
+                              background: "#fef2f2",
+                              color: "#b91c1c",
+                              borderColor: "#fecaca",
+                            }}
+                            disabled={
+                              invitingParentId === parent.id ||
+                              Boolean(parent.auth_user_id)
                             }
+                            onClick={() => void inviterParent(parent)}
                           >
-                            <div
-                              style={
-                                styles.personCell
-                              }
-                            >
-                              <div
-                                style={
-                                  styles.avatar
-                                }
-                              >
-                                {(
-                                  parent.prenom ||
-                                  parent.nom ||
-                                  "P"
-                                )
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </div>
+                            {invitingParentId === parent.id
+                              ? "Création..."
+                              : parent.auth_user_id
+                                ? "Compte actif"
+                                : "✉ Inviter"}
+                          </button>
 
-                              <div>
-                                <strong
-                                  style={
-                                    styles.personName
-                                  }
-                                >
-                                  {nomCompletParent(
-                                    parent,
-                                  )}
-                                </strong>
-
-                                {parent.email && (
-                                  <span
-                                    style={
-                                      styles.smallText
-                                    }
-                                  >
-                                    {parent.email}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          <td
-                            style={
-                              styles.td
-                            }
+                          <button
+                            type="button"
+                            style={styles.button}
+                            onClick={() => setSelectedParent(parent)}
                           >
-                            <div
-                              style={
-                                styles.contactCell
-                              }
-                            >
-                              {parent.telephone && (
-                                <span>
-                                  📞{" "}
-                                  {
-                                    parent.telephone
-                                  }
-                                </span>
-                              )}
+                            Voir
+                          </button>
 
-                              {parent.whatsapp && (
-                                <span>
-                                  📱{" "}
-                                  {
-                                    parent.whatsapp
-                                  }
-                                </span>
-                              )}
-
-                              {!parent.telephone &&
-                                !parent.whatsapp && (
-                                  <span
-                                    style={
-                                      styles.muted
-                                    }
-                                  >
-                                    —
-                                  </span>
-                                )}
-                            </div>
-                          </td>
-
-                          <td
-                            style={
-                              styles.td
-                            }
+                          <button
+                            type="button"
+                            style={styles.button}
+                            onClick={() => ouvrirModification(parent)}
                           >
-                            {parent.lienParente ? (
-                              <span
-                                style={
-                                  styles.relationBadge
-                                }
-                              >
-                                {
-                                  parent.lienParente
-                                }
-                              </span>
-                            ) : (
-                              <span
-                                style={
-                                  styles.muted
-                                }
-                              >
-                                Non précisé
-                              </span>
-                            )}
-                          </td>
+                            Modifier
+                          </button>
 
-                          <td
-                            style={
-                              styles.td
-                            }
+                          <button
+                            type="button"
+                            style={{
+                              ...styles.button,
+                              color: "#b91c1c",
+                            }}
+                            onClick={() => void supprimerParent(parent)}
                           >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSelectedParent(
-                                  parent,
-                                )
-                              }
-                              style={
-                                styles.childrenButton
-                              }
-                            >
-                              👨‍🎓{" "}
-                              {
-                                enfants.length
-                              }
-                            </button>
-                          </td>
-
-                          <td
-                            style={
-                              styles.td
-                            }
-                          >
-                            {parent.profession ||
-                              "—"}
-                          </td>
-
-                          <td
-                            style={
-                              styles.td
-                            }
-                          >
-                            <span
-                              style={
-                                parent.actif
-                                  ? styles.activeBadge
-                                  : styles.inactiveBadge
-                              }
-                            >
-                              {parent.actif
-                                ? "Actif"
-                                : "Inactif"}
-                            </span>
-                          </td>
-
-                          <td
-                            style={
-                              styles.td
-                            }
-                            className="no-print"
-                          >
-                            <div
-                              style={
-                                styles.actions
-                              }
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedParent(
-                                    parent,
-                                  )
-                                }
-                                style={
-                                  styles.iconButton
-                                }
-                                title="Voir"
-                              >
-                                👁️
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  ouvrirModification(
-                                    parent,
-                                  )
-                                }
-                                style={
-                                  styles.iconButton
-                                }
-                                title="Modifier"
-                              >
-                                ✏️
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  changerStatut(
-                                    parent,
-                                  )
-                                }
-                                style={
-                                  styles.iconButton
-                                }
-                                title={
-                                  parent.actif
-                                    ? "Désactiver"
-                                    : "Activer"
-                                }
-                              >
-                                {parent.actif
-                                  ? "⏸️"
-                                  : "▶️"}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  supprimerParent(
-                                    parent,
-                                  )
-                                }
-                                style={{
-                                  ...styles.iconButton,
-                                  ...styles.deleteButton,
-                                }}
-                                title="Supprimer"
-                              >
-                                🗑️
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    },
-                  )}
+                            Supprimer
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           )}
         </section>
 
-        {/* ==================================================
-            FORMULAIRE
-        ================================================== */}
+        <div className="print-signatures">
+          <div>Le responsable de l'établissement</div>
+          <div>La direction</div>
+        </div>
+        <div className="print-footer">
+          JM GESTION • JM DIGITAL — Document généré le {new Date().toLocaleDateString("fr-FR")}
+        </div>
+
+        {invitationUrl && invitationParent && (
+          <div style={styles.overlay} className="no-print">
+            <section style={styles.modal}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  alignItems: "center",
+                }}
+              >
+                <h2 style={{ marginTop: 0 }}>
+                  Invitation de {nomComplet(invitationParent)}
+                </h2>
+
+                <button
+                  type="button"
+                  style={styles.button}
+                  onClick={() => {
+                    setInvitationUrl("")
+                    setInvitationParent(null)
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+
+              <p style={styles.muted}>
+                Le lien personnel a été créé. Transmets-le uniquement au
+                parent concerné.
+              </p>
+
+              <div style={styles.field}>
+                <label style={styles.label}>
+                  Lien d'inscription
+                </label>
+
+                <input
+                  style={styles.input}
+                  value={invitationUrl}
+                  readOnly
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </div>
+
+              <p style={styles.muted}>
+                Expiration : {dateCourte(invitationExpiry)}
+              </p>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  marginTop: 18,
+                }}
+              >
+                <button
+                  type="button"
+                  style={styles.primary}
+                  onClick={() => void copierInvitation()}
+                >
+                  📋 Copier le lien
+                </button>
+
+                <button
+                  type="button"
+                  style={{
+                    ...styles.primary,
+                    background: "#15803d",
+                  }}
+                  onClick={partagerInvitationWhatsApp}
+                  disabled={!invitationParent.telephone}
+                >
+                  WhatsApp
+                </button>
+
+                <button
+                  type="button"
+                  style={styles.button}
+                  onClick={() => {
+                    setInvitationUrl("")
+                    setInvitationParent(null)
+                  }}
+                >
+                  Fermer
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         {showForm && (
           <div
             style={styles.overlay}
             className="no-print"
             onMouseDown={(event) => {
-              if (
-                event.target ===
-                event.currentTarget
-              ) {
-                fermerFormulaire()
-              }
+              if (event.target === event.currentTarget) fermerFormulaire()
             }}
           >
-            <div style={styles.modalLarge}>
+            <section style={styles.modal}>
               <div
-                style={
-                  styles.modalHeader
-                }
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
               >
                 <div>
-                  <div
-                    style={
-                      styles.modalEyebrow
-                    }
-                  >
-                    {editingParent
-                      ? "MODIFICATION"
-                      : "NOUVEAU PARENT"}
-                  </div>
-
-                  <h2
-                    style={
-                      styles.modalTitle
-                    }
-                  >
-                    👨‍👩‍👧{" "}
+                  <h2 style={{ marginTop: 0 }}>
                     {editingParent
                       ? "Modifier le parent"
                       : "Ajouter un parent"}
                   </h2>
+
+                  <p style={styles.muted}>
+                    Les champs correspondent aux colonnes disponibles dans
+                    Supabase.
+                  </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={
-                    fermerFormulaire
-                  }
-                  style={
-                    styles.modalClose
-                  }
+                  style={styles.button}
+                  onClick={fermerFormulaire}
+                  disabled={saving}
                 >
                   ×
                 </button>
               </div>
 
-              <form
-                onSubmit={
-                  enregistrerParent
-                }
-              >
-                <div
-                  style={
-                    styles.modalBody
-                  }
-                >
-                  <div
-                    style={
-                      styles.formSection
-                    }
-                  >
-                    <h3
-                      style={
-                        styles.formSectionTitle
+              <form onSubmit={enregistrerParent}>
+                <div style={styles.grid}>
+                  <div style={styles.field}>
+                    <label style={styles.label}>Nom *</label>
+
+                    <input
+                      style={styles.input}
+                      value={form.nom}
+                      onChange={(e) =>
+                        modifierChamp("nom", e.target.value)
                       }
-                    >
-                      👤 Identité
-                    </h3>
+                      required
+                      autoFocus
+                    />
+                  </div>
 
-                    <div
-                      style={
-                        styles.formGrid
+                  <div style={styles.field}>
+                    <label style={styles.label}>Postnom</label>
+
+                    <input
+                      style={styles.input}
+                      value={form.postnom}
+                      onChange={(e) =>
+                        modifierChamp("postnom", e.target.value)
                       }
-                    >
-                      <FormField
-                        label="Nom *"
-                        value={form.nom}
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "nom",
-                            value,
-                          )
-                        }
-                        placeholder="Nom de famille"
-                        required
-                      />
+                    />
+                  </div>
 
-                      <FormField
-                        label="Postnom"
-                        value={
-                          form.postnom
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "postnom",
-                            value,
-                          )
-                        }
-                        placeholder="Postnom"
-                      />
+                  <div style={styles.field}>
+                    <label style={styles.label}>Prénom</label>
 
-                      <FormField
-                        label="Prénom"
-                        value={
-                          form.prenom
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "prenom",
-                            value,
-                          )
-                        }
-                        placeholder="Prénom"
-                      />
+                    <input
+                      style={styles.input}
+                      value={form.prenom}
+                      onChange={(e) =>
+                        modifierChamp("prenom", e.target.value)
+                      }
+                    />
+                  </div>
 
-                      <div
-                        style={
-                          styles.field
-                        }
-                      >
-                        <label
-                          style={
-                            styles.label
-                          }
-                        >
-                          Sexe
-                        </label>
+                  <div style={styles.field}>
+                    <label style={styles.label}>Téléphone</label>
 
-                        <select
-                          value={
-                            form.sexe
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            modifierFormulaire(
-                              "sexe",
-                              event.target
-                                .value,
-                            )
-                          }
-                          style={
-                            styles.input
-                          }
-                        >
-                          <option value="">
-                            Non précisé
-                          </option>
+                    <input
+                      type="tel"
+                      style={styles.input}
+                      value={form.telephone}
+                      onChange={(e) =>
+                        modifierChamp("telephone", e.target.value)
+                      }
+                      placeholder="+243..."
+                    />
+                  </div>
 
-                          <option value="M">
-                            Masculin
-                          </option>
+                  <div style={styles.field}>
+                    <label style={styles.label}>E-mail</label>
 
-                          <option value="F">
-                            Féminin
-                          </option>
-                        </select>
-                      </div>
+                    <input
+                      type="email"
+                      style={styles.input}
+                      value={form.email}
+                      onChange={(e) =>
+                        modifierChamp("email", e.target.value)
+                      }
+                      placeholder="parent@email.com"
+                    />
+                  </div>
 
-                      <div
-                        style={
-                          styles.field
-                        }
-                      >
-                        <label
-                          style={
-                            styles.label
-                          }
-                        >
-                          Lien de parenté
-                        </label>
+                  <div style={styles.field}>
+                    <label style={styles.label}>Profession</label>
 
-                        <select
-                          value={
-                            form.lienParente
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            modifierFormulaire(
-                              "lienParente",
-                              event.target
-                                .value,
-                            )
-                          }
-                          style={
-                            styles.input
-                          }
-                        >
-                          <option value="">
-                            Non précisé
-                          </option>
-
-                          <option value="Père">
-                            Père
-                          </option>
-
-                          <option value="Mère">
-                            Mère
-                          </option>
-
-                          <option value="Tuteur">
-                            Tuteur
-                          </option>
-
-                          <option value="Tutrice">
-                            Tutrice
-                          </option>
-
-                          <option value="Frère">
-                            Frère
-                          </option>
-
-                          <option value="Sœur">
-                            Sœur
-                          </option>
-
-                          <option value="Oncle">
-                            Oncle
-                          </option>
-
-                          <option value="Tante">
-                            Tante
-                          </option>
-
-                          <option value="Grand-père">
-                            Grand-père
-                          </option>
-
-                          <option value="Grand-mère">
-                            Grand-mère
-                          </option>
-
-                          <option value="Autre">
-                            Autre
-                          </option>
-                        </select>
-                      </div>
-
-                      <FormField
-                        label="Profession"
-                        value={
-                          form.profession
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "profession",
-                            value,
-                          )
-                        }
-                        placeholder="Ex. Commerçant"
-                      />
-                    </div>
+                    <input
+                      style={styles.input}
+                      value={form.profession}
+                      onChange={(e) =>
+                        modifierChamp("profession", e.target.value)
+                      }
+                      placeholder="Ex. Commerçant"
+                    />
                   </div>
 
                   <div
-                    style={
-                      styles.formSection
-                    }
+                    style={{
+                      ...styles.field,
+                      gridColumn: "1 / -1",
+                    }}
                   >
-                    <h3
-                      style={
-                        styles.formSectionTitle
+                    <label style={styles.label}>Adresse</label>
+
+                    <textarea
+                      style={{
+                        ...styles.input,
+                        minHeight: 85,
+                        resize: "vertical",
+                      }}
+                      value={form.adresse}
+                      onChange={(e) =>
+                        modifierChamp("adresse", e.target.value)
                       }
-                    >
-                      📞 Coordonnées
-                    </h3>
-
-                    <div
-                      style={
-                        styles.formGrid
-                      }
-                    >
-                      <FormField
-                        label="Téléphone"
-                        value={
-                          form.telephone
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "telephone",
-                            value,
-                          )
-                        }
-                        placeholder="+243..."
-                        type="tel"
-                      />
-
-                      <FormField
-                        label="Téléphone secondaire"
-                        value={
-                          form.telephoneSecondaire
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "telephoneSecondaire",
-                            value,
-                          )
-                        }
-                        placeholder="+243..."
-                        type="tel"
-                      />
-
-                      <FormField
-                        label="WhatsApp"
-                        value={
-                          form.whatsapp
-                        }
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "whatsapp",
-                            value,
-                          )
-                        }
-                        placeholder="+243..."
-                        type="tel"
-                      />
-
-                      <FormField
-                        label="E-mail"
-                        value={form.email}
-                        onChange={(value) =>
-                          modifierFormulaire(
-                            "email",
-                            value,
-                          )
-                        }
-                        placeholder="parent@email.com"
-                        type="email"
-                      />
-
-                      <div
-                        style={{
-                          ...styles.field,
-                          gridColumn:
-                            "1 / -1",
-                        }}
-                      >
-                        <label
-                          style={
-                            styles.label
-                          }
-                        >
-                          Adresse
-                        </label>
-
-                        <textarea
-                          value={
-                            form.adresse
-                          }
-                          onChange={(event) =>
-                            modifierFormulaire(
-                              "adresse",
-                              event.target
-                                .value,
-                            )
-                          }
-                          placeholder="Adresse complète"
-                          style={{
-                            ...styles.input,
-                            minHeight: 80,
-                            resize: "vertical",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={
-                      styles.statusBox
-                    }
-                  >
-                    <div>
-                      <strong>
-                        Statut du parent
-                      </strong>
-
-                      <p
-                        style={
-                          styles.statusDescription
-                        }
-                      >
-                        Un parent actif peut
-                        être utilisé dans les
-                        communications et le
-                        suivi scolaire.
-                      </p>
-                    </div>
-
-                    <label
-                      style={
-                        styles.switchLabel
-                      }
-                    >
-                      <input
-                        type="checkbox"
-                        checked={
-                          form.actif
-                        }
-                        onChange={(event) =>
-                          modifierFormulaire(
-                            "actif",
-                            event.target
-                              .checked,
-                          )
-                        }
-                      />
-
-                      <span>
-                        {form.actif
-                          ? "Actif"
-                          : "Inactif"}
-                      </span>
-                    </label>
+                    />
                   </div>
                 </div>
 
                 <div
-                  style={
-                    styles.modalFooter
-                  }
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: 10,
+                    marginTop: 12,
+                  }}
                 >
                   <button
                     type="button"
-                    onClick={
-                      fermerFormulaire
-                    }
-                    style={
-                      styles.cancelButton
-                    }
+                    style={styles.button}
+                    onClick={fermerFormulaire}
                     disabled={saving}
                   >
                     Annuler
@@ -1860,1260 +1400,313 @@ export default function Parents({
 
                   <button
                     type="submit"
-                    style={
-                      styles.primaryButton
-                    }
+                    style={styles.primary}
                     disabled={saving}
                   >
                     {saving
                       ? "Enregistrement..."
                       : editingParent
-                        ? "✓ Enregistrer les modifications"
-                        : "✓ Ajouter le parent"}
+                        ? "Enregistrer les modifications"
+                        : "Ajouter le parent"}
                   </button>
                 </div>
               </form>
-            </div>
+            </section>
           </div>
         )}
-
-        {/* ==================================================
-            MODAL DÉTAILS
-        ================================================== */}
 
         {selectedParent && (
           <div
             style={styles.overlay}
             className="no-print"
             onMouseDown={(event) => {
-              if (
-                event.target ===
-                event.currentTarget
-              ) {
+              if (event.target === event.currentTarget) {
                 setSelectedParent(null)
               }
             }}
           >
-            <div style={styles.modal}>
-              <div
-                style={
-                  styles.modalHeader
-                }
-              >
-                <div>
-                  <div
-                    style={
-                      styles.modalEyebrow
-                    }
-                  >
-                    FICHE PARENT
-                  </div>
+            <section style={styles.modal}>
+              <h2 style={{ marginTop: 0 }}>
+                {nomComplet(selectedParent)}
+              </h2>
 
-                  <h2
-                    style={
-                      styles.modalTitle
-                    }
-                  >
-                    👨‍👩‍👧{" "}
-                    {
-                      nomCompletParent(
-                        selectedParent,
-                      )
-                    }
-                  </h2>
+              <div style={styles.grid}>
+                <div style={styles.field}>
+                  <label style={styles.label}>Téléphone</label>
+                  <div>{selectedParent.telephone || "Non renseigné"}</div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedParent(
-                      null,
-                    )
-                  }
-                  style={
-                    styles.modalClose
-                  }
-                >
-                  ×
-                </button>
-              </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>E-mail</label>
+                  <div>{selectedParent.email || "Non renseigné"}</div>
+                </div>
 
-              <div
-                style={
-                  styles.detailBody
-                }
-              >
+                <div style={styles.field}>
+                  <label style={styles.label}>Profession</label>
+                  <div>{selectedParent.profession || "Non renseignée"}</div>
+                </div>
+
+                <div style={styles.field}>
+                  <label style={styles.label}>Compte parent</label>
+                  <div>{libelleStatut(selectedParent)}</div>
+                </div>
+
+                <div style={styles.field}>
+                  <label style={styles.label}>Date d'ajout</label>
+                  <div>{dateCourte(selectedParent.created_at)}</div>
+                </div>
+
                 <div
-                  style={
-                    styles.detailProfile
-                  }
+                  style={{
+                    ...styles.field,
+                    gridColumn: "1 / -1",
+                  }}
                 >
-                  <div
-                    style={
-                      styles.bigAvatar
-                    }
-                  >
-                    {(
-                      selectedParent.prenom ||
-                      selectedParent.nom ||
-                      "P"
-                    )
-                      .charAt(0)
-                      .toUpperCase()}
-                  </div>
-
+                  <label style={styles.label}>Adresse</label>
                   <div>
-                    <h3
-                      style={
-                        styles.detailName
-                      }
-                    >
-                      {nomCompletParent(
-                        selectedParent,
-                      )}
-                    </h3>
-
-                    <span
-                      style={
-                        selectedParent.actif
-                          ? styles.activeBadge
-                          : styles.inactiveBadge
-                      }
-                    >
-                      {selectedParent.actif
-                        ? "Actif"
-                        : "Inactif"}
-                    </span>
+                    {selectedParent.adresse || "Non renseignée"}
                   </div>
-                </div>
-
-                <div
-                  style={
-                    styles.detailGrid
-                  }
-                >
-                  <DetailItem
-                    label="Sexe"
-                    value={
-                      selectedParent.sexe ===
-                      "M"
-                        ? "Masculin"
-                        : selectedParent.sexe ===
-                            "F"
-                          ? "Féminin"
-                          : "Non précisé"
-                    }
-                  />
-
-                  <DetailItem
-                    label="Lien de parenté"
-                    value={
-                      selectedParent.lienParente ||
-                      "Non précisé"
-                    }
-                  />
-
-                  <DetailItem
-                    label="Téléphone"
-                    value={
-                      selectedParent.telephone ||
-                      "Non renseigné"
-                    }
-                  />
-
-                  <DetailItem
-                    label="WhatsApp"
-                    value={
-                      selectedParent.whatsapp ||
-                      "Non renseigné"
-                    }
-                  />
-
-                  <DetailItem
-                    label="E-mail"
-                    value={
-                      selectedParent.email ||
-                      "Non renseigné"
-                    }
-                  />
-
-                  <DetailItem
-                    label="Profession"
-                    value={
-                      selectedParent.profession ||
-                      "Non renseignée"
-                    }
-                  />
-
-                  <DetailItem
-                    label="Adresse"
-                    value={
-                      selectedParent.adresse ||
-                      "Non renseignée"
-                    }
-                  />
-
-                  <DetailItem
-                    label="Créé le"
-                    value={dateCourte(
-                      selectedParent.createdAt,
-                    )}
-                  />
-                </div>
-
-                <div
-                  style={
-                    styles.childrenSection
-                  }
-                >
-                  <div
-                    style={
-                      styles.childrenHeader
-                    }
-                  >
-                    <div>
-                      <h3
-                        style={
-                          styles.formSectionTitle
-                        }
-                      >
-                        👨‍🎓 Élèves liés
-                      </h3>
-
-                      <p
-                        style={
-                          styles.sectionDescription
-                        }
-                      >
-                        Les élèves associés à ce
-                        parent.
-                      </p>
-                    </div>
-
-                    <span
-                      style={
-                        styles.countBadge
-                      }
-                    >
-                      {
-                        enfantsDuParent(
-                          selectedParent.id,
-                        ).length
-                      }
-                    </span>
-                  </div>
-
-                  {enfantsDuParent(
-                    selectedParent.id,
-                  ).length === 0 ? (
-                    <div
-                      style={
-                        styles.noChildren
-                      }
-                    >
-                      Aucun élève n'est
-                      actuellement lié à ce
-                      parent.
-                    </div>
-                  ) : (
-                    <div
-                      style={
-                        styles.childrenList
-                      }
-                    >
-                      {enfantsDuParent(
-                        selectedParent.id,
-                      ).map((eleve) => (
-                        <div
-                          key={eleve.id}
-                          style={
-                            styles.childRow
-                          }
-                        >
-                          <div
-                            style={
-                              styles.childAvatar
-                            }
-                          >
-                            {(
-                              eleve.prenom ||
-                              eleve.nom ||
-                              "É"
-                            )
-                              .charAt(0)
-                              .toUpperCase()}
-                          </div>
-
-                          <div
-                            style={
-                              styles.childInfo
-                            }
-                          >
-                            <strong>
-                              {nomCompletEleve(
-                                eleve,
-                              )}
-                            </strong>
-
-                            <span>
-                              {eleve.matricule ||
-                                "Sans matricule"}
-                              {eleve.classe
-                                ? ` • ${eleve.classe}`
-                                : ""}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
 
+              <h3>Élèves associés</h3>
+
+              {enfantsDuParent(selectedParent.id).length === 0 ? (
+                <p style={styles.muted}>
+                  Aucun élève associé par une colonne de liaison reconnue
+                  dans la table des élèves.
+                </p>
+              ) : (
+                <ul>
+                  {enfantsDuParent(selectedParent.id).map((eleve) => (
+                    <li key={eleve.id}>
+                      {[eleve.nom, eleve.postnom, eleve.prenom]
+                        .filter(Boolean)
+                        .join(" ")}
+                      {eleve.matricule ? ` — ${eleve.matricule}` : ""}
+                      {eleve.classe ? ` — ${eleve.classe}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               <div
-                style={
-                  styles.modalFooter
-                }
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  marginTop: 20,
+                }}
               >
-                <button
-                  type="button"
-                  onClick={() =>
-                    ouvrirModification(
-                      selectedParent,
-                    )
-                  }
-                  style={
-                    styles.primaryButton
-                  }
-                >
-                  ✏️ Modifier
-                </button>
+                {!selectedParent.auth_user_id && (
+                  <button
+                    type="button"
+                    style={styles.primary}
+                    disabled={invitingParentId === selectedParent.id}
+                    onClick={() => void inviterParent(selectedParent)}
+                  >
+                    {invitingParentId === selectedParent.id
+                      ? "Création..."
+                      : "✉ Inviter ce parent"}
+                  </button>
+                )}
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedParent(null)
-                  }
-                  style={
-                    styles.cancelButton
-                  }
+                  style={styles.button}
+                  onClick={() => setSelectedParent(null)}
                 >
                   Fermer
                 </button>
+
+                <button
+                  type="button"
+                  style={styles.button}
+                  onClick={() => {
+                    const parent = selectedParent
+                    setSelectedParent(null)
+                    ouvrirModification(parent)
+                  }}
+                >
+                  Modifier
+                </button>
               </div>
-            </div>
+            </section>
           </div>
         )}
       </div>
 
-      {/* ======================================================
-          STYLES RESPONSIVES + IMPRESSION
-      ====================================================== */}
-
-      <style>
-        {`
-          * {
-            box-sizing: border-box;
-          }
-
-          body {
-            margin: 0;
-          }
-
-          @media (max-width: 1100px) {
-            .parents-stats {
-              grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-            }
-          }
-
-          @media (max-width: 850px) {
-            .parents-stats {
-              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            }
-
-            .parents-header {
-              flex-direction: column !important;
-              align-items: stretch !important;
-            }
-
-            .parents-header-actions {
-              width: 100% !important;
-            }
-
-            .parents-header-actions button {
-              flex: 1 !important;
-            }
-          }
-
-          @media (max-width: 650px) {
-            .parents-stats {
-              grid-template-columns: 1fr !important;
-            }
-
-            .parents-filters {
-              grid-template-columns: 1fr !important;
-            }
-
-            .parents-form-grid {
-              grid-template-columns: 1fr !important;
-            }
-
-            .parents-modal {
-              width: calc(100% - 24px) !important;
-              max-height: calc(100vh - 24px) !important;
-            }
-
-            .parents-table-card {
-              overflow-x: auto !important;
-            }
-          }
-
-          @media print {
-            .no-print {
-              display: none !important;
-            }
-
-            body {
-              background: white !important;
-            }
-
-            .parents-page {
-              background: white !important;
-              min-height: auto !important;
-            }
-
-            .parents-container {
-              max-width: none !important;
-              padding: 0 !important;
-            }
-
-            .parents-table-card {
-              box-shadow: none !important;
-              border: 1px solid #ddd !important;
-            }
-
-            table {
-              font-size: 10px !important;
-            }
-
-            th,
-            td {
-              padding: 7px !important;
-            }
-          }
-        `}
-      </style>
-    </div>
-  )
-}
-
-// ============================================================
-// STAT CARD
-// ============================================================
-
-function StatCard({
-  icon,
-  label,
-  value,
-}: {
-  icon: string
-  label: string
-  value: number
-}) {
-  return (
-    <div
-      style={styles.statCard}
-      className="parents-stat-card"
-    >
-      <div style={styles.statIcon}>
-        {icon}
-      </div>
-
-      <div>
-        <div style={styles.statValue}>
-          {value}
-        </div>
-
-        <div style={styles.statLabel}>
-          {label}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ============================================================
-// FORM FIELD
-// ============================================================
-
-function FormField({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-  required = false,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-  type?: string
-  required?: boolean
-}) {
-  return (
-    <div style={styles.field}>
-      <label style={styles.label}>
-        {label}
-      </label>
-
-      <input
-        type={type}
-        value={value}
-        onChange={(event) =>
-          onChange(event.target.value)
+      <style>{`
+        .print-school-header,
+        .print-signatures,
+        .print-footer {
+          display: none;
         }
-        placeholder={placeholder}
-        required={required}
-        style={styles.input}
-      />
+
+        @media (max-width: 600px) {
+          .table-wrapper { overflow-x: auto; }
+        }
+
+        @page {
+          size: A4 landscape;
+          margin: 12mm 10mm 14mm;
+        }
+
+        @media print {
+          html, body {
+            background: #fff !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            color: #222 !important;
+            print-color-adjust: exact !important;
+            -webkit-print-color-adjust: exact !important;
+          }
+
+          .no-print, button, input, textarea {
+            display: none !important;
+          }
+
+          .print-school-header {
+            display: block !important;
+            border-bottom: 3px solid #8F1D1D;
+            padding-bottom: 9px;
+            margin-bottom: 12px;
+            color: #222;
+          }
+
+          .print-school-brand {
+            text-align: center;
+            font-size: 9px;
+            line-height: 1.6;
+          }
+
+          .print-school-brand strong {
+            display: block;
+            color: #5F0F0F;
+            font-size: 16px;
+            font-weight: 800;
+            text-transform: uppercase;
+          }
+
+          .print-document-title {
+            text-align: center;
+            font-size: 14px;
+            font-weight: 800;
+            color: #5F0F0F;
+            margin-top: 9px;
+            letter-spacing: .5px;
+          }
+
+          .print-document-meta {
+            text-align: right;
+            font-size: 8px;
+            color: #555;
+            margin-top: 7px;
+          }
+
+          .stats {
+            display: grid !important;
+            grid-template-columns: repeat(4, 1fr) !important;
+            gap: 7px !important;
+            margin-bottom: 12px !important;
+          }
+
+          .stats > div {
+            border: 1px solid #ddd !important;
+            border-radius: 3px !important;
+            padding: 7px !important;
+            box-shadow: none !important;
+            background: #fff !important;
+          }
+
+          .stats > div > div:first-child {
+            font-size: 8px !important;
+            color: #555 !important;
+          }
+
+          .stats > div > div:last-child {
+            font-size: 16px !important;
+            color: #5F0F0F !important;
+            font-weight: 800 !important;
+          }
+
+          .table-card {
+            border: 0 !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+          }
+
+          .table-card h2 {
+            font-size: 12px !important;
+            color: #5F0F0F !important;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 6px;
+          }
+
+          .table-wrapper { overflow: visible !important; }
+
+          table {
+            width: 100% !important;
+            min-width: 0 !important;
+            border-collapse: collapse !important;
+            table-layout: auto !important;
+            font-size: 8px !important;
+          }
+
+          thead { display: table-header-group !important; }
+          tfoot { display: table-footer-group !important; }
+          tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+
+          th {
+            background: #8F1D1D !important;
+            color: #fff !important;
+            font-size: 8px !important;
+            padding: 7px 5px !important;
+            border: 1px solid #6B1717 !important;
+            text-align: left !important;
+          }
+
+          td {
+            font-size: 8px !important;
+            padding: 6px 5px !important;
+            border: 1px solid #ddd !important;
+            color: #222 !important;
+            vertical-align: top !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          tbody tr:nth-child(even) { background: #FAF4F4 !important; }
+
+          .print-signatures {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 40px;
+            margin-top: 35px;
+            font-size: 9px;
+            text-align: center;
+            page-break-inside: avoid;
+          }
+
+          .print-signatures div {
+            border-top: 1px solid #777;
+            padding-top: 7px;
+            min-height: 35px;
+          }
+
+          .print-footer {
+            display: block !important;
+            border-top: 1px solid #aaa;
+            margin-top: 15px;
+            padding-top: 6px;
+            font-size: 8px;
+            text-align: center;
+            color: #555;
+          }
+        }
+      `}</style>
     </div>
   )
-}
-
-// ============================================================
-// DETAIL ITEM
-// ============================================================
-
-function DetailItem({
-  label,
-  value,
-}: {
-  label: string
-  value: string
-}) {
-  return (
-    <div style={styles.detailItem}>
-      <span style={styles.detailLabel}>
-        {label}
-      </span>
-
-      <strong style={styles.detailValue}>
-        {value}
-      </strong>
-    </div>
-  )
-}
-
-// ============================================================
-// STYLES
-// ============================================================
-
-const styles: Record<
-  string,
-  CSSProperties
-> = {
-  page: {
-    minHeight: "100vh",
-    background:
-      "linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)",
-    color: "#172033",
-    fontFamily:
-      "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  },
-
-  container: {
-    width: "100%",
-    maxWidth: 1500,
-    margin: "0 auto",
-    padding: "24px",
-  },
-
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 20,
-    marginBottom: 24,
-  },
-
-  headerLeft: {
-    display: "flex",
-    alignItems: "center",
-    gap: 18,
-  },
-
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: 800,
-    letterSpacing: "0.14em",
-    color: "#64748b",
-    marginBottom: 5,
-  },
-
-  title: {
-    margin: 0,
-    fontSize: 30,
-    lineHeight: 1.15,
-    fontWeight: 800,
-    color: "#0f172a",
-  },
-
-  subtitle: {
-    margin: "7px 0 0",
-    color: "#64748b",
-    fontSize: 14,
-  },
-
-  headerActions: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-  },
-
-  backButton: {
-    border: "1px solid #d7dee8",
-    background: "#ffffff",
-    color: "#334155",
-    borderRadius: 11,
-    padding: "10px 14px",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-
-  primaryButton: {
-    border: "none",
-    background:
-      "linear-gradient(135deg, #2563eb, #1d4ed8)",
-    color: "#ffffff",
-    borderRadius: 11,
-    padding: "11px 16px",
-    fontWeight: 800,
-    cursor: "pointer",
-    boxShadow:
-      "0 5px 14px rgba(37, 99, 235, 0.20)",
-  },
-
-  secondaryButton: {
-    border: "1px solid #d7dee8",
-    background: "#ffffff",
-    color: "#334155",
-    borderRadius: 11,
-    padding: "11px 15px",
-    fontWeight: 750,
-    cursor: "pointer",
-  },
-
-  resetButton: {
-    border: "1px solid #d7dee8",
-    background: "#ffffff",
-    color: "#475569",
-    borderRadius: 9,
-    padding: "9px 12px",
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-
-  errorBox: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    padding: "13px 15px",
-    borderRadius: 12,
-    background: "#fff1f2",
-    border: "1px solid #fecdd3",
-    color: "#9f1239",
-    marginBottom: 18,
-  },
-
-  successBox: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    padding: "13px 15px",
-    borderRadius: 12,
-    background: "#f0fdf4",
-    border: "1px solid #bbf7d0",
-    color: "#166534",
-    marginBottom: 18,
-  },
-
-  closeMessage: {
-    marginLeft: "auto",
-    border: "none",
-    background: "transparent",
-    fontSize: 20,
-    cursor: "pointer",
-    color: "inherit",
-  },
-
-  statsGrid: {
-    display: "grid",
-    gridTemplateColumns:
-      "repeat(5, minmax(0, 1fr))",
-    gap: 14,
-    marginBottom: 20,
-  },
-
-  statCard: {
-    background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: 15,
-    padding: 18,
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    boxShadow:
-      "0 3px 12px rgba(15, 23, 42, 0.04)",
-  },
-
-  statIcon: {
-    width: 45,
-    height: 45,
-    borderRadius: 12,
-    display: "grid",
-    placeItems: "center",
-    background: "#eff6ff",
-    fontSize: 20,
-    flexShrink: 0,
-  },
-
-  statValue: {
-    fontSize: 23,
-    fontWeight: 850,
-    color: "#0f172a",
-  },
-
-  statLabel: {
-    fontSize: 12,
-    color: "#64748b",
-    marginTop: 2,
-  },
-
-  filterCard: {
-    background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: 15,
-    padding: 20,
-    marginBottom: 20,
-    boxShadow:
-      "0 3px 12px rgba(15, 23, 42, 0.04)",
-  },
-
-  filterHeader: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 15,
-    marginBottom: 18,
-  },
-
-  sectionTitle: {
-    margin: 0,
-    fontSize: 17,
-    fontWeight: 800,
-    color: "#0f172a",
-  },
-
-  sectionDescription: {
-    margin: "5px 0 0",
-    color: "#64748b",
-    fontSize: 13,
-  },
-
-  filtersGrid: {
-    display: "grid",
-    gridTemplateColumns:
-      "2fr repeat(3, 1fr)",
-    gap: 14,
-  },
-
-  field: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 7,
-  },
-
-  label: {
-    fontSize: 12,
-    fontWeight: 750,
-    color: "#475569",
-  },
-
-  input: {
-    width: "100%",
-    minHeight: 42,
-    border: "1px solid #d8e0ea",
-    borderRadius: 9,
-    padding: "9px 11px",
-    outline: "none",
-    background: "#ffffff",
-    color: "#172033",
-    fontSize: 14,
-  },
-
-  tableCard: {
-    background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: 15,
-    overflow: "hidden",
-    boxShadow:
-      "0 3px 12px rgba(15, 23, 42, 0.04)",
-  },
-
-  tableHeader: {
-    padding: "18px 20px",
-    borderBottom: "1px solid #e5e7eb",
-  },
-
-  tableWrapper: {
-    width: "100%",
-    overflowX: "auto",
-  },
-
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    minWidth: 1050,
-  },
-
-  th: {
-    textAlign: "left",
-    padding: "12px 15px",
-    background: "#f8fafc",
-    borderBottom: "1px solid #e2e8f0",
-    color: "#64748b",
-    fontSize: 11,
-    fontWeight: 800,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-  },
-
-  tr: {
-    borderBottom:
-      "1px solid #edf1f5",
-  },
-
-  td: {
-    padding: "13px 15px",
-    verticalAlign: "middle",
-    fontSize: 13,
-    color: "#334155",
-  },
-
-  personCell: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-  },
-
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    background:
-      "linear-gradient(135deg, #dbeafe, #bfdbfe)",
-    color: "#1d4ed8",
-    display: "grid",
-    placeItems: "center",
-    fontWeight: 850,
-    flexShrink: 0,
-  },
-
-  personName: {
-    display: "block",
-    color: "#0f172a",
-    fontSize: 13,
-  },
-
-  smallText: {
-    display: "block",
-    color: "#94a3b8",
-    fontSize: 11,
-    marginTop: 3,
-  },
-
-  contactCell: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    fontSize: 12,
-  },
-
-  muted: {
-    color: "#94a3b8",
-  },
-
-  relationBadge: {
-    display: "inline-flex",
-    alignItems: "center",
-    borderRadius: 999,
-    padding: "5px 9px",
-    background: "#f1f5f9",
-    color: "#475569",
-    fontSize: 11,
-    fontWeight: 750,
-  },
-
-  activeBadge: {
-    display: "inline-flex",
-    alignItems: "center",
-    borderRadius: 999,
-    padding: "5px 9px",
-    background: "#dcfce7",
-    color: "#166534",
-    fontSize: 11,
-    fontWeight: 800,
-  },
-
-  inactiveBadge: {
-    display: "inline-flex",
-    alignItems: "center",
-    borderRadius: 999,
-    padding: "5px 9px",
-    background: "#f1f5f9",
-    color: "#64748b",
-    fontSize: 11,
-    fontWeight: 800,
-  },
-
-  childrenButton: {
-    border: "1px solid #dbeafe",
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    borderRadius: 8,
-    padding: "6px 9px",
-    fontWeight: 750,
-    cursor: "pointer",
-  },
-
-  actions: {
-    display: "flex",
-    alignItems: "center",
-    gap: 5,
-  },
-
-  iconButton: {
-    width: 34,
-    height: 34,
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    borderRadius: 8,
-    cursor: "pointer",
-    display: "grid",
-    placeItems: "center",
-    fontSize: 14,
-  },
-
-  deleteButton: {
-    color: "#dc2626",
-  },
-
-  loading: {
-    minHeight: 280,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    color: "#64748b",
-  },
-
-  spinner: {
-    fontSize: 32,
-  },
-
-  empty: {
-    minHeight: 300,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    textAlign: "center",
-    padding: 30,
-  },
-
-  emptyIcon: {
-    width: 70,
-    height: 70,
-    borderRadius: 20,
-    display: "grid",
-    placeItems: "center",
-    background: "#eff6ff",
-    fontSize: 30,
-    marginBottom: 15,
-  },
-
-  emptyTitle: {
-    margin: 0,
-    fontSize: 19,
-    color: "#0f172a",
-  },
-
-  emptyText: {
-    margin: "7px 0 18px",
-    color: "#64748b",
-    fontSize: 13,
-  },
-
-  overlay: {
-    position: "fixed",
-    inset: 0,
-    background:
-      "rgba(15, 23, 42, 0.58)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 18,
-    zIndex: 1000,
-  },
-
-  modal: {
-    width: "min(850px, 100%)",
-    maxHeight: "calc(100vh - 36px)",
-    overflowY: "auto",
-    background: "#ffffff",
-    borderRadius: 18,
-    boxShadow:
-      "0 25px 70px rgba(15, 23, 42, 0.25)",
-  },
-
-  modalLarge: {
-    width: "min(950px, 100%)",
-    maxHeight: "calc(100vh - 36px)",
-    overflowY: "auto",
-    background: "#ffffff",
-    borderRadius: 18,
-    boxShadow:
-      "0 25px 70px rgba(15, 23, 42, 0.25)",
-  },
-
-  modalHeader: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 15,
-    padding: "20px 22px",
-    borderBottom: "1px solid #e5e7eb",
-  },
-
-  modalEyebrow: {
-    color: "#64748b",
-    fontSize: 10,
-    fontWeight: 850,
-    letterSpacing: "0.13em",
-    marginBottom: 5,
-  },
-
-  modalTitle: {
-    margin: 0,
-    color: "#0f172a",
-    fontSize: 21,
-    fontWeight: 850,
-  },
-
-  modalClose: {
-    width: 36,
-    height: 36,
-    border: "1px solid #e2e8f0",
-    borderRadius: 9,
-    background: "#ffffff",
-    color: "#64748b",
-    fontSize: 24,
-    cursor: "pointer",
-  },
-
-  modalBody: {
-    padding: 22,
-  },
-
-  formSection: {
-    marginBottom: 24,
-  },
-
-  formSectionTitle: {
-    margin: "0 0 14px",
-    fontSize: 15,
-    color: "#0f172a",
-    fontWeight: 850,
-  },
-
-  formGrid: {
-    display: "grid",
-    gridTemplateColumns:
-      "repeat(2, minmax(0, 1fr))",
-    gap: 14,
-  },
-
-  statusBox: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 20,
-    padding: 15,
-    borderRadius: 12,
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
-  },
-
-  statusDescription: {
-    margin: "5px 0 0",
-    color: "#64748b",
-    fontSize: 12,
-  },
-
-  switchLabel: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    fontWeight: 750,
-    whiteSpace: "nowrap",
-  },
-
-  modalFooter: {
-    display: "flex",
-    justifyContent: "flex-end",
-    gap: 10,
-    padding: "16px 22px",
-    borderTop: "1px solid #e5e7eb",
-  },
-
-  cancelButton: {
-    border: "1px solid #d7dee8",
-    background: "#ffffff",
-    color: "#475569",
-    borderRadius: 10,
-    padding: "10px 15px",
-    fontWeight: 750,
-    cursor: "pointer",
-  },
-
-  detailBody: {
-    padding: 22,
-  },
-
-  detailProfile: {
-    display: "flex",
-    alignItems: "center",
-    gap: 15,
-    marginBottom: 22,
-  },
-
-  bigAvatar: {
-    width: 58,
-    height: 58,
-    borderRadius: 16,
-    display: "grid",
-    placeItems: "center",
-    background:
-      "linear-gradient(135deg, #dbeafe, #bfdbfe)",
-    color: "#1d4ed8",
-    fontSize: 22,
-    fontWeight: 850,
-  },
-
-  detailName: {
-    margin: "0 0 7px",
-    color: "#0f172a",
-    fontSize: 20,
-  },
-
-  detailGrid: {
-    display: "grid",
-    gridTemplateColumns:
-      "repeat(2, minmax(0, 1fr))",
-    gap: 10,
-    marginBottom: 22,
-  },
-
-  detailItem: {
-    padding: 13,
-    borderRadius: 10,
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
-  },
-
-  detailLabel: {
-    display: "block",
-    fontSize: 11,
-    color: "#64748b",
-    marginBottom: 5,
-  },
-
-  detailValue: {
-    display: "block",
-    color: "#1e293b",
-    fontSize: 13,
-    wordBreak: "break-word",
-  },
-
-  childrenSection: {
-    borderTop: "1px solid #e5e7eb",
-    paddingTop: 20,
-  },
-
-  childrenHeader: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 15,
-    marginBottom: 12,
-  },
-
-  countBadge: {
-    minWidth: 30,
-    height: 30,
-    borderRadius: 999,
-    display: "grid",
-    placeItems: "center",
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    fontWeight: 850,
-    fontSize: 12,
-  },
-
-  noChildren: {
-    padding: 18,
-    borderRadius: 10,
-    background: "#f8fafc",
-    color: "#64748b",
-    textAlign: "center",
-    fontSize: 13,
-  },
-
-  childrenList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  },
-
-  childRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    padding: 11,
-    borderRadius: 10,
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-  },
-
-  childAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    display: "grid",
-    placeItems: "center",
-    background: "#f1f5f9",
-    color: "#475569",
-    fontWeight: 850,
-    flexShrink: 0,
-  },
-
-  childInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 3,
-    fontSize: 13,
-    color: "#0f172a",
-  },
 }

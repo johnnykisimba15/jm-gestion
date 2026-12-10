@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -6,7 +7,7 @@ import {
   type CSSProperties,
   type FormEvent,
 } from "react"
-
+import ExcelJS from "exceljs"
 import { supabase } from "./lib/supabaseClient"
 
 // ============================================================
@@ -69,6 +70,14 @@ type MessageWhatsApp = {
   classe_nom?: string | null
 }
 
+type Etablissement = {
+  nom: string
+  ville?: string | null
+  telephone?: string | null
+  email?: string | null
+  responsable_nom?: string | null
+}
+
 type FormData = {
   parentId: string
   eleveId: string
@@ -95,6 +104,10 @@ const STATUS_LABELS: Record<string, string> = {
   envoye: "Ouvert WhatsApp",
 }
 
+const RED = "8F1D1D"
+const RED_DARK = "5F0F0F"
+const PALE_RED = "F4E2E2"
+
 // ============================================================
 // UTILITAIRES
 // ============================================================
@@ -106,9 +119,17 @@ function text(value: unknown): string {
 function normalizePhone(value?: string | null): string {
   if (!value) return ""
 
-  return value
-    .trim()
-    .replace(/[^\d+]/g, "")
+  let phone = value.trim().replace(/\D/g, "")
+
+  if (phone.startsWith("0")) {
+    phone = `243${phone.slice(1)}`
+  }
+
+  if (phone.length < 8 || phone.length > 15) {
+    return ""
+  }
+
+  return phone
 }
 
 function formatDate(value?: string | null): string {
@@ -145,6 +166,34 @@ function getParentPhone(parent: Parent): string {
   )
 }
 
+function enrichMessage(
+  message: Record<string, unknown>,
+  parents: Parent[],
+  eleves: Eleve[],
+  classes: Classe[],
+): MessageWhatsApp {
+  const parentId = text(message.parent_id)
+  const eleveId = text(message.eleve_id)
+  const classeId = text(message.classe_id)
+
+  const parent = parents.find((item) => item.id === parentId)
+  const eleve = eleves.find((item) => item.id === eleveId)
+  const classe = classes.find((item) => item.id === classeId)
+
+  return {
+    ...(message as unknown as MessageWhatsApp),
+    parent_nom: parent
+      ? fullName(parent.nom, parent.postnom, parent.prenom)
+      : "Parent",
+    telephone: parent ? getParentPhone(parent) : "",
+    eleve_nom: eleve
+      ? fullName(eleve.nom, eleve.postnom, eleve.prenom)
+      : "",
+    classe_nom: classe?.nom ?? "",
+  }
+}
+
+
 // ============================================================
 // COMPOSANT PRINCIPAL
 // ============================================================
@@ -157,13 +206,15 @@ export default function WhatsAppParents({
   const [eleves, setEleves] = useState<Eleve[]>([])
   const [classes, setClasses] = useState<Classe[]>([])
   const [messages, setMessages] = useState<MessageWhatsApp[]>([])
+  const [etablissement, setEtablissement] =
+    useState<Etablissement | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
-
   const [showForm, setShowForm] = useState(false)
 
   const [selectedParent, setSelectedParent] =
@@ -172,21 +223,44 @@ export default function WhatsAppParents({
   const [selectedMessage, setSelectedMessage] =
     useState<MessageWhatsApp | null>(null)
 
-  const [form, setForm] =
-    useState<FormData>(EMPTY_FORM)
-
+  const [form, setForm] = useState<FormData>(EMPTY_FORM)
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] =
-    useState("tous")
-
-  const [historySearch, setHistorySearch] =
-    useState("")
-
-  const [historyStatus, setHistoryStatus] =
-    useState("tous")
+  const [statusFilter, setStatusFilter] = useState("tous")
+  const [historySearch, setHistorySearch] = useState("")
+  const [historyStatus, setHistoryStatus] = useState("tous")
 
   const [activeTab, setActiveTab] =
     useState<"parents" | "historique">("parents")
+
+  const dateImpression = new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "long",
+  }).format(new Date())
+
+  // ==========================================================
+  // CHARGEMENT ÉTABLISSEMENT
+  // ==========================================================
+
+  useEffect(() => {
+    let mounted = true
+
+    async function loadEtablissement() {
+      const { data, error } = await supabase
+        .from("etablissements")
+        .select("nom, ville, telephone, email, responsable_nom")
+        .eq("id", establishmentId)
+        .maybeSingle()
+
+      if (!error && mounted && data) {
+        setEtablissement(data as Etablissement)
+      }
+    }
+
+    void loadEtablissement()
+
+    return () => {
+      mounted = false
+    }
+  }, [establishmentId])
 
   // ==========================================================
   // CHARGEMENT DES DONNÉES
@@ -224,50 +298,37 @@ export default function WhatsAppParents({
         supabase
           .from("messages_parents")
           .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("created_at", {
-            ascending: false,
-          }),
+          .eq("establishment_id", establishmentId)
+          .order("created_at", { ascending: false }),
       ])
 
-      if (parentsResult.error) {
-        throw parentsResult.error
-      }
+      if (parentsResult.error) throw parentsResult.error
+      if (elevesResult.error) throw elevesResult.error
+      if (classesResult.error) throw classesResult.error
+      if (messagesResult.error) throw messagesResult.error
 
-      if (elevesResult.error) {
-        throw elevesResult.error
-      }
+      const parentsData = (parentsResult.data ?? []) as Parent[]
+      const elevesData = (elevesResult.data ?? []) as Eleve[]
+      const classesData = (classesResult.data ?? []) as Classe[]
+      const messagesData =
+        (messagesResult.data ?? []) as Record<string, unknown>[]
 
-      if (classesResult.error) {
-        throw classesResult.error
-      }
-
-      if (messagesResult.error) {
-        throw messagesResult.error
-      }
-
-      setParents(
-        (parentsResult.data ?? []) as Parent[],
-      )
-
-      setEleves(
-        (elevesResult.data ?? []) as Eleve[],
-      )
-
-      setClasses(
-        (classesResult.data ?? []) as Classe[],
-      )
+      setParents(parentsData)
+      setEleves(elevesData)
+      setClasses(classesData)
 
       setMessages(
-        (messagesResult.data ??
-          []) as MessageWhatsApp[],
+        messagesData.map((message) =>
+          enrichMessage(
+            message,
+            parentsData,
+            elevesData,
+            classesData,
+          ),
+        ),
       )
     } catch (err) {
       console.error(err)
-
       setError(
         err instanceof Error
           ? err.message
@@ -286,14 +347,13 @@ export default function WhatsAppParents({
   // MAP DES CLASSES
   // ==========================================================
 
-  const classMap = useMemo(() => {
-    return new Map(
-      classes.map((classe) => [
-        classe.id,
-        classe.nom,
-      ]),
-    )
-  }, [classes])
+  const classMap = useMemo(
+    () =>
+      new Map(
+        classes.map((classe) => [classe.id, classe.nom]),
+      ),
+    [classes],
+  )
 
   // ==========================================================
   // ENFANTS PAR PARENT
@@ -305,44 +365,25 @@ export default function WhatsAppParents({
     for (const eleve of eleves) {
       if (!eleve.parent_id) continue
 
-      const current =
-        map.get(eleve.parent_id) ?? []
-
+      const current = map.get(eleve.parent_id) ?? []
       current.push(eleve)
-
       map.set(eleve.parent_id, current)
     }
 
     return map
   }, [eleves])
 
-  // ==========================================================
-  // ENFANTS DU PARENT SÉLECTIONNÉ
-  // ==========================================================
-
   const selectedParentChildren = useMemo(() => {
-    if (!form.parentId) {
-      return []
-    }
+    if (!form.parentId) return []
 
     return eleves.filter(
-      (eleve) =>
-        eleve.parent_id === form.parentId,
+      (eleve) => eleve.parent_id === form.parentId,
     )
   }, [eleves, form.parentId])
 
-  // ==========================================================
-  // PARENT SÉLECTIONNÉ PAR ID
-  // ==========================================================
-
   const parentFromId = useCallback(
-    (parentId: string) => {
-      return (
-        parents.find(
-          (parent) => parent.id === parentId,
-        ) ?? null
-      )
-    },
+    (parentId: string) =>
+      parents.find((parent) => parent.id === parentId) ?? null,
     [parents],
   )
 
@@ -351,9 +392,7 @@ export default function WhatsAppParents({
   // ==========================================================
 
   const filteredParents = useMemo(() => {
-    const search = searchTerm
-      .trim()
-      .toLowerCase()
+    const search = searchTerm.trim().toLowerCase()
 
     return parents.filter((parent) => {
       const parentName = fullName(
@@ -362,8 +401,7 @@ export default function WhatsAppParents({
         parent.prenom,
       ).toLowerCase()
 
-      const phone =
-        getParentPhone(parent).toLowerCase()
+      const phone = getParentPhone(parent).toLowerCase()
 
       const matchesSearch =
         !search ||
@@ -372,64 +410,36 @@ export default function WhatsAppParents({
 
       const matchesStatus =
         statusFilter === "tous" ||
-        (statusFilter === "actifs" &&
-          parent.actif !== false) ||
-        (statusFilter === "inactifs" &&
-          parent.actif === false)
+        (statusFilter === "actifs" && parent.actif !== false) ||
+        (statusFilter === "inactifs" && parent.actif === false)
 
-      return (
-        matchesSearch &&
-        matchesStatus
-      )
+      return matchesSearch && matchesStatus
     })
-  }, [
-    parents,
-    searchTerm,
-    statusFilter,
-  ])
+  }, [parents, searchTerm, statusFilter])
 
   // ==========================================================
   // MESSAGES FILTRÉS
   // ==========================================================
 
   const filteredMessages = useMemo(() => {
-    const search = historySearch
-      .trim()
-      .toLowerCase()
+    const search = historySearch.trim().toLowerCase()
 
     return messages.filter((message) => {
       const matchesSearch =
         !search ||
-        text(message.parent_nom)
-          .toLowerCase()
-          .includes(search) ||
-        text(message.eleve_nom)
-          .toLowerCase()
-          .includes(search) ||
-        text(message.classe_nom)
-          .toLowerCase()
-          .includes(search) ||
-        text(message.objet)
-          .toLowerCase()
-          .includes(search) ||
-        text(message.message)
-          .toLowerCase()
-          .includes(search)
+        text(message.parent_nom).toLowerCase().includes(search) ||
+        text(message.eleve_nom).toLowerCase().includes(search) ||
+        text(message.classe_nom).toLowerCase().includes(search) ||
+        text(message.objet).toLowerCase().includes(search) ||
+        text(message.message).toLowerCase().includes(search)
 
       const matchesStatus =
         historyStatus === "tous" ||
         message.statut === historyStatus
 
-      return (
-        matchesSearch &&
-        matchesStatus
-      )
+      return matchesSearch && matchesStatus
     })
-  }, [
-    messages,
-    historySearch,
-    historyStatus,
-  ])
+  }, [messages, historySearch, historyStatus])
 
   // ==========================================================
   // STATISTIQUES
@@ -442,8 +452,7 @@ export default function WhatsAppParents({
   ).length
 
   const parentsWithWhatsApp = parents.filter(
-    (parent) =>
-      Boolean(getParentPhone(parent)),
+    (parent) => Boolean(getParentPhone(parent)),
   ).length
 
   const totalMessages = messages.length
@@ -452,11 +461,8 @@ export default function WhatsAppParents({
   // SÉLECTION PARENT
   // ==========================================================
 
-  function handleParentChange(
-    parentId: string,
-  ) {
-    const parent =
-      parentFromId(parentId)
+  function handleParentChange(parentId: string) {
+    const parent = parentFromId(parentId)
 
     setForm((current) => ({
       ...current,
@@ -465,54 +471,29 @@ export default function WhatsAppParents({
       classeId: "",
     }))
 
-    if (parent) {
-      setSelectedParent(parent)
-    }
+    if (parent) setSelectedParent(parent)
   }
 
-  // ==========================================================
-  // SÉLECTION ÉLÈVE
-  // ==========================================================
-
-  function handleEleveChange(
-    eleveId: string,
-  ) {
-    const eleve = eleves.find(
-      (item) => item.id === eleveId,
-    )
+  function handleEleveChange(eleveId: string) {
+    const eleve = eleves.find((item) => item.id === eleveId)
 
     setForm((current) => ({
       ...current,
       eleveId,
-      classeId:
-        eleve?.classe_id ??
-        current.classeId,
+      classeId: eleve?.classe_id ?? current.classeId,
     }))
   }
 
-  // ==========================================================
-  // OUVRIR FORMULAIRE POUR UN PARENT
-  // ==========================================================
-
-  function openMessageForParent(
-    parent: Parent,
-  ) {
-    const children =
-      childrenByParent.get(parent.id) ??
-      []
-
-    const firstChild =
-      children.length > 0
-        ? children[0]
-        : null
+  function openMessageForParent(parent: Parent) {
+    const children = childrenByParent.get(parent.id) ?? []
+    const firstChild = children[0] ?? null
 
     setSelectedParent(null)
 
     setForm({
       parentId: parent.id,
       eleveId: firstChild?.id ?? "",
-      classeId:
-        firstChild?.classe_id ?? "",
+      classeId: firstChild?.classe_id ?? "",
       objet: "",
       message: "",
     })
@@ -521,10 +502,6 @@ export default function WhatsAppParents({
     setError("")
     setSuccess("")
   }
-
-  // ==========================================================
-  // NOUVEAU MESSAGE
-  // ==========================================================
 
   function openNewMessage() {
     setForm(EMPTY_FORM)
@@ -536,30 +513,21 @@ export default function WhatsAppParents({
   }
 
   // ==========================================================
-  // GÉNÉRER LES INFORMATIONS DU MESSAGE
+  // INFORMATIONS MESSAGE
   // ==========================================================
 
   const messageInfo = useMemo(() => {
-    const parent =
-      parentFromId(form.parentId)
+    const parent = parentFromId(form.parentId)
 
     const eleve = eleves.find(
       (item) => item.id === form.eleveId,
     )
 
-    const classe =
-      form.classeId
-        ? classes.find(
-            (item) =>
-              item.id === form.classeId,
-          )
-        : null
+    const classe = form.classeId
+      ? classes.find((item) => item.id === form.classeId)
+      : null
 
-    return {
-      parent,
-      eleve,
-      classe,
-    }
+    return { parent, eleve, classe }
   }, [
     form.parentId,
     form.eleveId,
@@ -574,81 +542,60 @@ export default function WhatsAppParents({
   // ==========================================================
 
   async function saveMessage(
-    statut:
-      | "brouillon"
-      | "prepare"
-      | "envoye" = "brouillon",
+    statut: "brouillon" | "prepare" = "brouillon",
   ) {
     setError("")
     setSuccess("")
 
-    const parent =
-      messageInfo.parent
+    const parent = messageInfo.parent
 
     if (!parent) {
-      setError(
-        "Veuillez sélectionner un parent.",
-      )
+      setError("Veuillez sélectionner un parent.")
       return
     }
 
     if (!form.message.trim()) {
-      setError(
-        "Veuillez saisir un message.",
-      )
-      return
-    }
-
-    const phone =
-      getParentPhone(parent)
-
-    if (!phone) {
-      setError(
-        "Ce parent ne possède aucun numéro de téléphone.",
-      )
+      setError("Veuillez saisir un message.")
       return
     }
 
     setSaving(true)
 
     try {
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser()
+
+      if (authError) throw authError
+
       const payload = {
-        establishment_id:
-          establishmentId,
+        establishment_id: establishmentId,
         parent_id: parent.id,
-        eleve_id:
-          form.eleveId || null,
-        classe_id:
-          form.classeId || null,
-        objet:
-          form.objet.trim() ||
-          "Communication scolaire",
-        message:
-          form.message.trim(),
-        telephone: phone,
+        eleve_id: form.eleveId || null,
+        classe_id: form.classeId || null,
+        objet: form.objet.trim() || "Communication scolaire",
+        message: form.message.trim(),
+        expediteur_type: "ecole",
+        expediteur_user_id: authData.user?.id ?? null,
         statut,
-        date_envoi:
-          statut === "envoye"
-            ? new Date().toISOString()
-            : null,
       }
 
-      const { data, error } =
-        await supabase
-          .from("messages_parents")
-          .insert(payload)
-          .select("*")
-          .single()
+      const { data, error } = await supabase
+        .from("messages_parents")
+        .insert(payload)
+        .select("*")
+        .single()
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       if (data) {
-        setMessages((current) => [
-          data as MessageWhatsApp,
-          ...current,
-        ])
+        const enriched = enrichMessage(
+          data as unknown as Record<string, unknown>,
+          parents,
+          eleves,
+          classes,
+        )
+
+        setMessages((current) => [enriched, ...current])
       }
 
       setSuccess(
@@ -657,13 +604,10 @@ export default function WhatsAppParents({
           : "Message préparé avec succès.",
       )
 
-      if (statut !== "envoye") {
-        setShowForm(false)
-        setForm(EMPTY_FORM)
-      }
+      setShowForm(false)
+      setForm(EMPTY_FORM)
     } catch (err) {
       console.error(err)
-
       setError(
         err instanceof Error
           ? err.message
@@ -680,24 +624,15 @@ export default function WhatsAppParents({
 
   async function copyMessage() {
     if (!form.message.trim()) {
-      setError(
-        "Aucun message à copier.",
-      )
+      setError("Aucun message à copier.")
       return
     }
 
     try {
-      await navigator.clipboard.writeText(
-        form.message,
-      )
-
-      setSuccess(
-        "Message copié dans le presse-papiers.",
-      )
+      await navigator.clipboard.writeText(form.message)
+      setSuccess("Message copié dans le presse-papiers.")
     } catch {
-      setError(
-        "Impossible de copier le message.",
-      )
+      setError("Impossible de copier le message.")
     }
   }
 
@@ -709,29 +644,33 @@ export default function WhatsAppParents({
     setError("")
     setSuccess("")
 
-    const parent =
-      messageInfo.parent
+    const parent = messageInfo.parent
 
     if (!parent) {
-      setError(
-        "Veuillez sélectionner un parent.",
-      )
+      setError("Veuillez sélectionner un parent.")
       return
     }
 
     if (!form.message.trim()) {
-      setError(
-        "Veuillez saisir un message.",
-      )
+      setError("Veuillez saisir un message.")
       return
     }
 
-    const phone =
-      getParentPhone(parent)
+    const phone = getParentPhone(parent)
 
     if (!phone) {
+      setError("Ce parent ne possède aucun numéro valide.")
+      return
+    }
+
+    const whatsappUrl =
+      `https://wa.me/${phone}?text=${encodeURIComponent(form.message.trim())}`
+
+    const popup = window.open("about:blank", "_blank")
+
+    if (!popup) {
       setError(
-        "Ce parent ne possède aucun numéro.",
+        "Le navigateur a bloqué WhatsApp. Autorisez les fenêtres pop-up pour ce site.",
       )
       return
     }
@@ -739,65 +678,53 @@ export default function WhatsAppParents({
     setSaving(true)
 
     try {
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser()
+
+      if (authError) throw authError
+
       const payload = {
-        establishment_id:
-          establishmentId,
+        establishment_id: establishmentId,
         parent_id: parent.id,
-        eleve_id:
-          form.eleveId || null,
-        classe_id:
-          form.classeId || null,
-        objet:
-          form.objet.trim() ||
-          "Communication scolaire",
-        message:
-          form.message.trim(),
-        telephone: phone,
+        eleve_id: form.eleveId || null,
+        classe_id: form.classeId || null,
+        objet: form.objet.trim() || "Communication scolaire",
+        message: form.message.trim(),
+        expediteur_type: "ecole",
+        expediteur_user_id: authData.user?.id ?? null,
         statut: "envoye",
-        date_envoi:
-          new Date().toISOString(),
       }
 
-      const { data, error } =
-        await supabase
-          .from("messages_parents")
-          .insert(payload)
-          .select("*")
-          .single()
+      const { data, error } = await supabase
+        .from("messages_parents")
+        .insert(payload)
+        .select("*")
+        .single()
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       if (data) {
-        setMessages((current) => [
-          data as MessageWhatsApp,
-          ...current,
-        ])
+        const enriched = enrichMessage(
+          data as unknown as Record<string, unknown>,
+          parents,
+          eleves,
+          classes,
+        )
+
+        setMessages((current) => [enriched, ...current])
       }
 
-      const whatsappUrl =
-        `https://wa.me/${phone.replace(
-          /^\+/,
-          "",
-        )}?text=${encodeURIComponent(
-          form.message.trim(),
-        )}`
-
-      window.open(
-        whatsappUrl,
-        "_blank",
-        "noopener,noreferrer",
-      )
+      popup.location.href = whatsappUrl
 
       setSuccess(
-        "WhatsApp a été ouvert avec le message préparé.",
+        "WhatsApp a été ouvert avec le message préparé. Vérifiez le destinataire et confirmez l'envoi dans WhatsApp.",
       )
 
       setShowForm(false)
       setForm(EMPTY_FORM)
     } catch (err) {
       console.error(err)
+      popup.close()
 
       setError(
         err instanceof Error
@@ -813,47 +740,33 @@ export default function WhatsAppParents({
   // SUPPRIMER MESSAGE
   // ==========================================================
 
-  async function deleteMessage(
-    message: MessageWhatsApp,
-  ) {
-    const confirmed =
-      window.confirm(
-        "Voulez-vous vraiment supprimer ce message ?",
-      )
+  async function deleteMessage(message: MessageWhatsApp) {
+    const confirmed = window.confirm(
+      "Voulez-vous vraiment supprimer ce message ?",
+    )
 
-    if (!confirmed) {
-      return
-    }
+    if (!confirmed) return
 
     setError("")
     setSuccess("")
 
     try {
-      const { error } =
-        await supabase
-          .from("messages_parents")
-          .delete()
-          .eq("id", message.id)
+      const { error } = await supabase
+        .from("messages_parents")
+        .delete()
+        .eq("id", message.id)
+        .eq("establishment_id", establishmentId)
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       setMessages((current) =>
-        current.filter(
-          (item) =>
-            item.id !== message.id,
-        ),
+        current.filter((item) => item.id !== message.id),
       )
 
       setSelectedMessage(null)
-
-      setSuccess(
-        "Message supprimé avec succès.",
-      )
+      setSuccess("Message supprimé avec succès.")
     } catch (err) {
       console.error(err)
-
       setError(
         err instanceof Error
           ? err.message
@@ -863,36 +776,594 @@ export default function WhatsAppParents({
   }
 
   // ==========================================================
+  // EXPORT EXCEL
+  // ==========================================================
+
+  async function exportExcel() {
+    setExporting(true)
+    setError("")
+
+    try {
+      const workbook = new ExcelJS.Workbook()
+
+      workbook.creator = "JM DIGITAL - JM SCHOOL"
+      workbook.subject = "Communication scolaire"
+      workbook.created = new Date()
+
+      const sheet = workbook.addWorksheet(
+        activeTab === "parents"
+          ? "Liste des parents"
+          : "Historique",
+      )
+
+      const schoolName =
+        etablissement?.nom || "Établissement scolaire"
+
+      const title =
+        activeTab === "parents"
+          ? "LISTE DES PARENTS - WHATSAPP PARENTS"
+          : "HISTORIQUE DES COMMUNICATIONS"
+
+      sheet.mergeCells("A1:F1")
+      sheet.getCell("A1").value = schoolName.toUpperCase()
+      sheet.getCell("A1").font = {
+        bold: true,
+        size: 16,
+        color: { argb: "FF" + RED },
+      }
+      sheet.getCell("A1").alignment = {
+        horizontal: "center",
+      }
+
+      sheet.mergeCells("A2:F2")
+      sheet.getCell("A2").value = title
+      sheet.getCell("A2").font = {
+        bold: true,
+        size: 13,
+        color: { argb: "FF" + RED_DARK },
+      }
+      sheet.getCell("A2").alignment = {
+        horizontal: "center",
+      }
+
+      sheet.mergeCells("A3:F3")
+      sheet.getCell("A3").value =
+        `Date d'exportation : ${dateImpression} | Parents : ${totalParents} | Actifs : ${activeParents} | Messages : ${totalMessages}`
+      sheet.getCell("A3").font = {
+        italic: true,
+        size: 10,
+      }
+      sheet.getCell("A3").alignment = {
+        horizontal: "center",
+      }
+
+      sheet.addRow([])
+
+      if (activeTab === "parents") {
+        sheet.addRow([
+          "N°",
+          "Parent",
+          "Enfant(s)",
+          "Classe(s)",
+          "Téléphone",
+          "Statut",
+        ])
+
+        filteredParents.forEach((parent, index) => {
+          const children =
+            childrenByParent.get(parent.id) ?? []
+
+          const childNames = children.map((child) =>
+            fullName(child.nom, child.postnom, child.prenom),
+          )
+
+          const classNames = Array.from(
+            new Set(
+              children
+                .map((child) =>
+                  child.classe_id
+                    ? classMap.get(child.classe_id)
+                    : null,
+                )
+                .filter(Boolean),
+            ),
+          )
+
+          sheet.addRow([
+            index + 1,
+            fullName(parent.nom, parent.postnom, parent.prenom),
+            childNames.join(", ") || "Aucun élève lié",
+            classNames.join(", ") || "—",
+            getParentPhone(parent) || "Aucun numéro",
+            parent.actif !== false ? "Actif" : "Inactif",
+          ])
+        })
+
+        sheet.columns = [
+          { width: 8 },
+          { width: 30 },
+          { width: 42 },
+          { width: 34 },
+          { width: 20 },
+          { width: 15 },
+        ]
+      } else {
+        sheet.addRow([
+          "N°",
+          "Parent",
+          "Téléphone",
+          "Élève",
+          "Classe",
+          "Objet",
+          "Message",
+          "Statut",
+          "Date",
+        ])
+
+        filteredMessages.forEach((message, index) => {
+          sheet.addRow([
+            index + 1,
+            message.parent_nom || "Parent",
+            message.telephone || "—",
+            message.eleve_nom || "—",
+            message.classe_nom || "—",
+            message.objet || "—",
+            message.message || "",
+            STATUS_LABELS[message.statut] || message.statut,
+            formatDate(message.created_at || message.date_envoi),
+          ])
+        })
+
+        sheet.columns = [
+          { width: 8 },
+          { width: 28 },
+          { width: 19 },
+          { width: 28 },
+          { width: 25 },
+          { width: 28 },
+          { width: 55 },
+          { width: 20 },
+          { width: 24 },
+        ]
+      }
+
+      const headerRow = 5
+
+      sheet.getRow(headerRow).height = 28
+      sheet.getRow(headerRow).eachCell((cell) => {
+        cell.font = {
+          bold: true,
+          color: { argb: "FFFFFFFF" },
+          size: 10,
+        }
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FF" + RED },
+        }
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: "center",
+          wrapText: true,
+        }
+        cell.border = {
+          top: { style: "thin", color: { argb: "FF" + RED } },
+          bottom: { style: "thin", color: { argb: "FF" + RED } },
+        }
+      })
+
+      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
+        const row = sheet.getRow(rowNumber)
+        row.alignment = {
+          vertical: "middle",
+          wrapText: true,
+        }
+
+        if (rowNumber % 2 === 0) {
+          row.eachCell((cell) => {
+            cell.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: "FFFFF7F7" },
+            }
+          })
+        }
+
+        row.eachCell((cell) => {
+          cell.border = {
+            bottom: {
+              style: "hair",
+              color: { argb: "FFD1D5DB" },
+            },
+          }
+        })
+      }
+
+      sheet.views = [
+        {
+          state: "frozen",
+          ySplit: 5,
+        },
+      ]
+
+      sheet.autoFilter = {
+        from: "A5",
+        to: `${activeTab === "parents" ? "F" : "I"}${Math.max(5, sheet.rowCount)}`,
+      }
+
+      sheet.pageSetup = {
+        paperSize: 9,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: {
+          left: 0.25,
+          right: 0.25,
+          top: 0.5,
+          bottom: 0.5,
+          header: 0.2,
+          footer: 0.2,
+        },
+      }
+
+      sheet.headerFooter.oddFooter =
+        "&LJM SCHOOL&CPage &P sur &N&RJM DIGITAL"
+
+      const stats = workbook.addWorksheet("Statistiques")
+
+      stats.columns = [
+        { header: "Indicateur", key: "indicateur", width: 35 },
+        { header: "Nombre", key: "nombre", width: 18 },
+      ]
+
+      stats.mergeCells("A1:B1")
+      stats.getCell("A1").value = "STATISTIQUES WHATSAPP PARENTS"
+      stats.getCell("A1").font = {
+        bold: true,
+        size: 14,
+        color: { argb: "FF" + RED },
+      }
+      stats.getCell("A1").alignment = {
+        horizontal: "center",
+      }
+
+      stats.addRow([])
+      stats.addRow(["Indicateur", "Nombre"])
+      stats.addRows([
+        ["Total des parents", totalParents],
+        ["Parents actifs", activeParents],
+        ["Parents inactifs", totalParents - activeParents],
+        ["Numéros disponibles", parentsWithWhatsApp],
+        ["Messages enregistrés", totalMessages],
+        [
+          "Brouillons",
+          messages.filter((item) => item.statut === "brouillon").length,
+        ],
+        [
+          "Messages préparés",
+          messages.filter((item) => item.statut === "prepare").length,
+        ],
+        [
+          "Ouverts dans WhatsApp",
+          messages.filter((item) => item.statut === "envoye").length,
+        ],
+      ])
+
+      stats.getRow(3).eachCell((cell) => {
+        cell.font = {
+          bold: true,
+          color: { argb: "FFFFFFFF" },
+        }
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FF" + RED },
+        }
+      })
+
+      const buffer = await workbook.xlsx.writeBuffer()
+      const blob = new Blob([buffer as BlobPart], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      })
+
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download =
+        `JM_SCHOOL_WhatsApp_Parents_${new Date().toISOString().slice(0, 10)}.xlsx`
+
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+
+      setSuccess("Fichier Excel téléchargé avec succès.")
+    } catch (err) {
+      console.error(err)
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible de créer le fichier Excel.",
+      )
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  // ==========================================================
   // IMPRESSION
   // ==========================================================
 
   function printCurrentPage() {
-    window.print()
+    if (loading) {
+      setError(
+        "Veuillez attendre la fin du chargement avant d'imprimer.",
+      )
+      return
+    }
+
+    window.setTimeout(() => {
+      window.print()
+    }, 150)
   }
 
   // ==========================================================
   // SUBMIT
   // ==========================================================
 
-  function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     void saveMessage("brouillon")
   }
 
   // ==========================================================
-  // RENDU
+  // CSS IMPRESSION
+  // ==========================================================
+
+  useEffect(() => {
+    const styleId = "jm-whatsapp-parents-print"
+    document.getElementById(styleId)?.remove()
+
+    const style = document.createElement("style")
+    style.id = styleId
+
+    style.textContent = `
+      .whatsapp-print-header {
+        display: none;
+      }
+
+      @page {
+        size: A4 landscape;
+        margin: 12mm 10mm 14mm 10mm;
+      }
+
+      @media print {
+        html, body {
+          background: #fff !important;
+          color: #111827 !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+
+        body * {
+          visibility: visible !important;
+        }
+
+        .whatsapp-print-header {
+          display: block !important;
+          text-align: center;
+          margin-bottom: 18px;
+          padding-bottom: 12px;
+          border-bottom: 3px solid #8F1D1D;
+          color: #111827 !important;
+        }
+
+        .print-school-name {
+          font-size: 21px;
+          font-weight: 900;
+          text-transform: uppercase;
+          color: #8F1D1D !important;
+          margin-bottom: 4px;
+        }
+
+        .print-school-details {
+          font-size: 10px;
+          margin-bottom: 12px;
+        }
+
+        .print-document-title {
+          font-size: 16px;
+          font-weight: 900;
+          margin: 8px 0;
+          color: #111827 !important;
+        }
+
+        .print-document-meta {
+          display: flex;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 14px;
+          font-size: 10px;
+          font-weight: 700;
+          margin-top: 9px;
+        }
+
+        .print-responsable {
+          font-size: 10px;
+          margin-top: 7px;
+        }
+
+        .no-print,
+        button,
+        input,
+        select,
+        textarea,
+        .overlay,
+        .tabsCard,
+        .filterCard,
+        .header,
+        .alertError,
+        .alertSuccess {
+          display: none !important;
+        }
+
+        .page {
+          padding: 0 !important;
+          background: #fff !important;
+        }
+
+        .statsGrid {
+          display: grid !important;
+          grid-template-columns: repeat(4, 1fr) !important;
+          gap: 8px !important;
+          margin-bottom: 12px !important;
+        }
+
+        .statCard {
+          border: 1px solid #d1d5db !important;
+          border-radius: 5px !important;
+          padding: 8px !important;
+          box-shadow: none !important;
+        }
+
+        .statIcon {
+          display: none !important;
+        }
+
+        .statValue {
+          font-size: 17px !important;
+        }
+
+        .tableCard {
+          border: none !important;
+          box-shadow: none !important;
+          overflow: visible !important;
+          background: #fff !important;
+        }
+
+        .tableWrapper {
+          width: 100% !important;
+          overflow: visible !important;
+        }
+
+        table {
+          width: 100% !important;
+          min-width: 0 !important;
+          border-collapse: collapse !important;
+          table-layout: auto !important;
+          font-size: 9px !important;
+        }
+
+        thead {
+          display: table-header-group !important;
+        }
+
+        tfoot {
+          display: table-footer-group !important;
+        }
+
+        tr {
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+        }
+
+        th {
+          background: #8F1D1D !important;
+          color: #fff !important;
+          border: 1px solid #8F1D1D !important;
+          padding: 8px 6px !important;
+          font-size: 9px !important;
+          text-align: left !important;
+        }
+
+        td {
+          border: 1px solid #d1d5db !important;
+          padding: 7px 6px !important;
+          font-size: 9px !important;
+          color: #111827 !important;
+          vertical-align: top !important;
+          overflow-wrap: anywhere !important;
+        }
+
+        tbody tr:nth-child(even) {
+          background: #f8f8f8 !important;
+        }
+
+        .childBadge,
+        .classBadge,
+        .activeBadge,
+        .inactiveBadge,
+        .sentBadge,
+        .preparedBadge,
+        .draftBadge {
+          display: inline-block !important;
+          border: 1px solid #d1d5db !important;
+          background: #fff !important;
+          color: #111827 !important;
+          padding: 3px 5px !important;
+          margin: 2px !important;
+        }
+
+        .messagePreview {
+          white-space: normal !important;
+          overflow: visible !important;
+          text-overflow: clip !important;
+          max-width: none !important;
+        }
+      }
+    `
+
+    document.head.appendChild(style)
+
+    return () => {
+      style.remove()
+    }
+  }, [])
+
+  // ==========================================================
+  // RENDU PRINCIPAL
   // ==========================================================
 
   return (
-    <div style={styles.page}>
-      {/* ====================================================
-          HEADER
-      ==================================================== */}
+    <div style={styles.page} className="page">
+      <div className="whatsapp-print-header">
+        <div className="print-school-name">
+          {etablissement?.nom || "ÉTABLISSEMENT SCOLAIRE"}
+        </div>
 
-      <header style={styles.header}>
+        <div className="print-school-details">
+          {etablissement?.ville || ""}
+          {etablissement?.telephone
+            ? ` · Tél. : ${etablissement.telephone}`
+            : ""}
+          {etablissement?.email
+            ? ` · ${etablissement.email}`
+            : ""}
+        </div>
+
+        <div className="print-document-title">
+          {activeTab === "parents"
+            ? "LISTE DES PARENTS – WHATSAPP PARENTS"
+            : "HISTORIQUE DES COMMUNICATIONS"}
+        </div>
+
+        <div className="print-document-meta">
+          <span>Date : {dateImpression}</span>
+          <span>Parents : {totalParents}</span>
+          <span>Parents actifs : {activeParents}</span>
+          <span>Numéros disponibles : {parentsWithWhatsApp}</span>
+          <span>Messages : {totalMessages}</span>
+        </div>
+
+        {etablissement?.responsable_nom && (
+          <div className="print-responsable">
+            Responsable : {etablissement.responsable_nom}
+          </div>
+        )}
+      </div>
+
+      <header style={styles.header} className="header no-print">
         <div style={styles.headerLeft}>
           <button
             type="button"
@@ -912,9 +1383,8 @@ export default function WhatsAppParents({
             </h1>
 
             <p style={styles.subtitle}>
-              Préparez, enregistrez et ouvrez
-              facilement vos communications
-              WhatsApp destinées aux parents.
+              Préparez, enregistrez et ouvrez facilement vos
+              communications WhatsApp destinées aux parents.
             </p>
           </div>
         </div>
@@ -930,6 +1400,15 @@ export default function WhatsAppParents({
 
           <button
             type="button"
+            onClick={() => void exportExcel()}
+            disabled={exporting}
+            style={styles.excelButton}
+          >
+            {exporting ? "Exportation..." : "📊 Télécharger Excel"}
+          </button>
+
+          <button
+            type="button"
             onClick={openNewMessage}
             style={styles.primaryButton}
           >
@@ -938,27 +1417,19 @@ export default function WhatsAppParents({
         </div>
       </header>
 
-      {/* ====================================================
-          ALERTES
-      ==================================================== */}
-
       {error && (
-        <div style={styles.alertError}>
+        <div style={styles.alertError} className="no-print">
           {error}
         </div>
       )}
 
       {success && (
-        <div style={styles.alertSuccess}>
+        <div style={styles.alertSuccess} className="no-print">
           {success}
         </div>
       )}
 
-      {/* ====================================================
-          STATISTIQUES
-      ==================================================== */}
-
-      <div style={styles.statsGrid}>
+      <div style={styles.statsGrid} className="statsGrid">
         <StatCard
           icon="👨‍👩‍👧"
           label="Parents"
@@ -988,16 +1459,10 @@ export default function WhatsAppParents({
         />
       </div>
 
-      {/* ====================================================
-          ONGLETS
-      ==================================================== */}
-
-      <div style={styles.tabsCard}>
+      <div style={styles.tabsCard} className="tabsCard no-print">
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("parents")
-          }
+          onClick={() => setActiveTab("parents")}
           style={
             activeTab === "parents"
               ? styles.activeTab
@@ -1009,9 +1474,7 @@ export default function WhatsAppParents({
 
         <button
           type="button"
-          onClick={() =>
-            setActiveTab("historique")
-          }
+          onClick={() => setActiveTab("historique")}
           style={
             activeTab === "historique"
               ? styles.activeTab
@@ -1022,27 +1485,18 @@ export default function WhatsAppParents({
         </button>
       </div>
 
-      {/* ====================================================
-          CONTENU PARENTS
-      ==================================================== */}
-
       {activeTab === "parents" && (
         <>
-          <div style={styles.filterCard}>
+          <div style={styles.filterCard} className="filterCard no-print">
             <div style={styles.filterHeader}>
               <div>
                 <h2 style={styles.sectionTitle}>
                   Liste des parents
                 </h2>
 
-                <p
-                  style={
-                    styles.sectionDescription
-                  }
-                >
-                  Recherchez un parent et
-                  préparez directement une
-                  communication WhatsApp.
+                <p style={styles.sectionDescription}>
+                  Recherchez un parent et préparez directement
+                  une communication WhatsApp.
                 </p>
               </div>
 
@@ -1050,9 +1504,7 @@ export default function WhatsAppParents({
                 <input
                   value={searchTerm}
                   onChange={(event) =>
-                    setSearchTerm(
-                      event.target.value,
-                    )
+                    setSearchTerm(event.target.value)
                   }
                   placeholder="Rechercher..."
                   style={styles.searchInput}
@@ -1061,23 +1513,13 @@ export default function WhatsAppParents({
                 <select
                   value={statusFilter}
                   onChange={(event) =>
-                    setStatusFilter(
-                      event.target.value,
-                    )
+                    setStatusFilter(event.target.value)
                   }
                   style={styles.select}
                 >
-                  <option value="tous">
-                    Tous
-                  </option>
-
-                  <option value="actifs">
-                    Actifs
-                  </option>
-
-                  <option value="inactifs">
-                    Inactifs
-                  </option>
+                  <option value="tous">Tous</option>
+                  <option value="actifs">Actifs</option>
+                  <option value="inactifs">Inactifs</option>
                 </select>
               </div>
             </div>
@@ -1085,57 +1527,34 @@ export default function WhatsAppParents({
 
           {loading ? (
             <div style={styles.loadingCard}>
-              <div style={styles.loadingIcon}>
-                ⏳
-              </div>
-
-              <h2>
-                Chargement des parents...
-              </h2>
-
-              <p>
-                Veuillez patienter.
-              </p>
+              <div style={styles.loadingIcon}>⏳</div>
+              <h2>Chargement des parents...</h2>
+              <p>Veuillez patienter.</p>
             </div>
           ) : (
             <ParentsTable
               parents={filteredParents}
-              childrenByParent={
-                childrenByParent
-              }
+              childrenByParent={childrenByParent}
               classMap={classMap}
-              onMessage={
-                openMessageForParent
-              }
-              onView={(parent) =>
-                setSelectedParent(parent)
-              }
+              onMessage={openMessageForParent}
+              onView={setSelectedParent}
             />
           )}
         </>
       )}
 
-      {/* ====================================================
-          HISTORIQUE
-      ==================================================== */}
-
       {activeTab === "historique" && (
         <>
-          <div style={styles.filterCard}>
+          <div style={styles.filterCard} className="filterCard no-print">
             <div style={styles.filterHeader}>
               <div>
                 <h2 style={styles.sectionTitle}>
                   Historique des messages
                 </h2>
 
-                <p
-                  style={
-                    styles.sectionDescription
-                  }
-                >
-                  Consultez les communications
-                  préparées et ouvertes dans
-                  WhatsApp.
+                <p style={styles.sectionDescription}>
+                  Consultez les communications préparées et
+                  ouvertes dans WhatsApp.
                 </p>
               </div>
 
@@ -1143,9 +1562,7 @@ export default function WhatsAppParents({
                 <input
                   value={historySearch}
                   onChange={(event) =>
-                    setHistorySearch(
-                      event.target.value,
-                    )
+                    setHistorySearch(event.target.value)
                   }
                   placeholder="Rechercher un message..."
                   style={styles.searchInput}
@@ -1154,27 +1571,14 @@ export default function WhatsAppParents({
                 <select
                   value={historyStatus}
                   onChange={(event) =>
-                    setHistoryStatus(
-                      event.target.value,
-                    )
+                    setHistoryStatus(event.target.value)
                   }
                   style={styles.select}
                 >
-                  <option value="tous">
-                    Tous les statuts
-                  </option>
-
-                  <option value="brouillon">
-                    Brouillons
-                  </option>
-
-                  <option value="prepare">
-                    Préparés
-                  </option>
-
-                  <option value="envoye">
-                    Ouverts WhatsApp
-                  </option>
+                  <option value="tous">Tous les statuts</option>
+                  <option value="brouillon">Brouillons</option>
+                  <option value="prepare">Préparés</option>
+                  <option value="envoye">Ouverts WhatsApp</option>
                 </select>
               </div>
             </div>
@@ -1182,29 +1586,18 @@ export default function WhatsAppParents({
 
           {loading ? (
             <div style={styles.loadingCard}>
-              <div style={styles.loadingIcon}>
-                ⏳
-              </div>
-
-              <h2>
-                Chargement de l'historique...
-              </h2>
+              <div style={styles.loadingIcon}>⏳</div>
+              <h2>Chargement de l'historique...</h2>
             </div>
           ) : (
             <HistoryTable
               messages={filteredMessages}
-              onView={(message) =>
-                setSelectedMessage(message)
-              }
+              onView={setSelectedMessage}
               onDelete={deleteMessage}
             />
           )}
         </>
       )}
-
-      {/* ====================================================
-          FORMULAIRE MESSAGE
-      ==================================================== */}
 
       {showForm && (
         <div style={styles.overlay}>
@@ -1222,53 +1615,35 @@ export default function WhatsAppParents({
 
               <button
                 type="button"
-                onClick={() =>
-                  setShowForm(false)
-                }
+                onClick={() => setShowForm(false)}
                 style={styles.closeButton}
               >
                 ×
               </button>
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              style={styles.form}
-            >
+            <form onSubmit={handleSubmit} style={styles.form}>
               <div style={styles.formGrid}>
                 <div style={styles.field}>
-                  <label style={styles.label}>
-                    Parent *
-                  </label>
+                  <label style={styles.label}>Parent *</label>
 
                   <select
                     value={form.parentId}
                     onChange={(event) =>
-                      handleParentChange(
-                        event.target.value,
-                      )
+                      handleParentChange(event.target.value)
                     }
                     style={styles.input}
                     required
                   >
-                    <option value="">
-                      Sélectionner un parent
-                    </option>
+                    <option value="">Sélectionner un parent</option>
 
                     {parents
-                      .filter(
-                        (parent) =>
-                          parent.actif !== false,
-                      )
+                      .filter((parent) => parent.actif !== false)
                       .map((parent) => {
-                        const phone =
-                          getParentPhone(parent)
+                        const phone = getParentPhone(parent)
 
                         return (
-                          <option
-                            key={parent.id}
-                            value={parent.id}
-                          >
+                          <option key={parent.id} value={parent.id}>
                             {fullName(
                               parent.nom,
                               parent.postnom,
@@ -1284,75 +1659,52 @@ export default function WhatsAppParents({
                 </div>
 
                 <div style={styles.field}>
-                  <label style={styles.label}>
-                    Élève
-                  </label>
+                  <label style={styles.label}>Élève</label>
 
                   <select
                     value={form.eleveId}
                     onChange={(event) =>
-                      handleEleveChange(
-                        event.target.value,
-                      )
+                      handleEleveChange(event.target.value)
                     }
                     style={styles.input}
                     disabled={!form.parentId}
                   >
-                    <option value="">
-                      Tous / non précisé
-                    </option>
+                    <option value="">Tous / non précisé</option>
 
-                    {selectedParentChildren.map(
-                      (eleve) => (
-                        <option
-                          key={eleve.id}
-                          value={eleve.id}
-                        >
-                          {fullName(
-                            eleve.nom,
-                            eleve.postnom,
-                            eleve.prenom,
-                          )}
-                          {eleve.classe_id
-                            ? ` — ${
-                                classMap.get(
-                                  eleve.classe_id,
-                                ) ?? ""
-                              }`
-                            : ""}
-                        </option>
-                      ),
-                    )}
+                    {selectedParentChildren.map((eleve) => (
+                      <option key={eleve.id} value={eleve.id}>
+                        {fullName(
+                          eleve.nom,
+                          eleve.postnom,
+                          eleve.prenom,
+                        )}
+                        {eleve.classe_id
+                          ? ` — ${classMap.get(eleve.classe_id) ?? ""}`
+                          : ""}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               <div style={styles.formGrid}>
                 <div style={styles.field}>
-                  <label style={styles.label}>
-                    Classe
-                  </label>
+                  <label style={styles.label}>Classe</label>
 
                   <select
                     value={form.classeId}
                     onChange={(event) =>
                       setForm((current) => ({
                         ...current,
-                        classeId:
-                          event.target.value,
+                        classeId: event.target.value,
                       }))
                     }
                     style={styles.input}
                   >
-                    <option value="">
-                      Sélectionner une classe
-                    </option>
+                    <option value="">Sélectionner une classe</option>
 
                     {classes.map((classe) => (
-                      <option
-                        key={classe.id}
-                        value={classe.id}
-                      >
+                      <option key={classe.id} value={classe.id}>
                         {classe.nom}
                       </option>
                     ))}
@@ -1360,17 +1712,14 @@ export default function WhatsAppParents({
                 </div>
 
                 <div style={styles.field}>
-                  <label style={styles.label}>
-                    Objet
-                  </label>
+                  <label style={styles.label}>Objet</label>
 
                   <input
                     value={form.objet}
                     onChange={(event) =>
                       setForm((current) => ({
                         ...current,
-                        objet:
-                          event.target.value,
+                        objet: event.target.value,
                       }))
                     }
                     placeholder="Objet du message"
@@ -1381,35 +1730,23 @@ export default function WhatsAppParents({
 
               {form.parentId && (
                 <div style={styles.recipientCard}>
-                  <div style={styles.recipientIcon}>
-                    📱
-                  </div>
+                  <div style={styles.recipientIcon}>📱</div>
 
                   <div>
                     <strong>
                       {messageInfo.parent
                         ? fullName(
-                            messageInfo.parent
-                              .nom,
-                            messageInfo.parent
-                              .postnom,
-                            messageInfo.parent
-                              .prenom,
+                            messageInfo.parent.nom,
+                            messageInfo.parent.postnom,
+                            messageInfo.parent.prenom,
                           )
                         : "Parent"}
                     </strong>
 
-                    <div
-                      style={
-                        styles.recipientSecondary
-                      }
-                    >
+                    <div style={styles.recipientSecondary}>
                       Numéro :{" "}
                       {messageInfo.parent
-                        ? getParentPhone(
-                            messageInfo.parent,
-                          ) ||
-                          "Aucun numéro"
+                        ? getParentPhone(messageInfo.parent) || "Aucun numéro"
                         : "Aucun numéro"}
                     </div>
                   </div>
@@ -1418,10 +1755,7 @@ export default function WhatsAppParents({
 
               <div style={styles.field}>
                 <div style={styles.labelRow}>
-                  <label style={styles.label}>
-                    Message *
-                  </label>
-
+                  <label style={styles.label}>Message *</label>
                   <span style={styles.counter}>
                     {form.message.length} caractères
                   </span>
@@ -1432,8 +1766,7 @@ export default function WhatsAppParents({
                   onChange={(event) =>
                     setForm((current) => ({
                       ...current,
-                      message:
-                        event.target.value,
+                      message: event.target.value,
                     }))
                   }
                   placeholder="Écrivez votre message..."
@@ -1449,9 +1782,7 @@ export default function WhatsAppParents({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      void copyMessage()
-                    }}
+                    onClick={() => void copyMessage()}
                     style={styles.copyButton}
                   >
                     📋 Copier
@@ -1467,9 +1798,7 @@ export default function WhatsAppParents({
               <div style={styles.modalFooter}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setShowForm(false)
-                  }
+                  onClick={() => setShowForm(false)}
                   style={styles.cancelButton}
                 >
                   Annuler
@@ -1487,9 +1816,7 @@ export default function WhatsAppParents({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    void saveMessage("prepare")
-                  }}
+                  onClick={() => void saveMessage("prepare")}
                   disabled={saving}
                   style={styles.prepareButton}
                 >
@@ -1498,15 +1825,11 @@ export default function WhatsAppParents({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    void openWhatsApp()
-                  }}
+                  onClick={() => void openWhatsApp()}
                   disabled={saving}
                   style={styles.whatsappButton}
                 >
-                  {saving
-                    ? "Préparation..."
-                    : "📱 Ouvrir WhatsApp"}
+                  {saving ? "Préparation..." : "📱 Ouvrir WhatsApp"}
                 </button>
               </div>
             </form>
@@ -1514,45 +1837,21 @@ export default function WhatsAppParents({
         </div>
       )}
 
-      {/* ====================================================
-          MODAL PARENT
-      ==================================================== */}
-
       {selectedParent && !showForm && (
         <ParentDetails
           parent={selectedParent}
-          children={
-            childrenByParent.get(
-              selectedParent.id,
-            ) ?? []
-          }
+          children={childrenByParent.get(selectedParent.id) ?? []}
           classMap={classMap}
-          onClose={() =>
-            setSelectedParent(null)
-          }
-          onMessage={() =>
-            openMessageForParent(
-              selectedParent,
-            )
-          }
+          onClose={() => setSelectedParent(null)}
+          onMessage={() => openMessageForParent(selectedParent)}
         />
       )}
-
-      {/* ====================================================
-          MODAL MESSAGE
-      ==================================================== */}
 
       {selectedMessage && (
         <MessageDetails
           message={selectedMessage}
-          onClose={() =>
-            setSelectedMessage(null)
-          }
-          onDelete={() =>
-            void deleteMessage(
-              selectedMessage,
-            )
-          }
+          onClose={() => setSelectedMessage(null)}
+          onDelete={() => void deleteMessage(selectedMessage)}
         />
       )}
     </div>
@@ -1576,22 +1875,12 @@ function StatCard({
 }) {
   return (
     <div style={styles.statCard}>
-      <div style={styles.statIcon}>
-        {icon}
-      </div>
+      <div style={styles.statIcon}>{icon}</div>
 
       <div style={styles.statContent}>
-        <div style={styles.statLabel}>
-          {label}
-        </div>
-
-        <div style={styles.statValue}>
-          {value}
-        </div>
-
-        <div style={styles.statDescription}>
-          {description}
-        </div>
+        <div style={styles.statLabel}>{label}</div>
+        <div style={styles.statValue}>{value}</div>
+        <div style={styles.statDescription}>{description}</div>
       </div>
     </div>
   )
@@ -1617,105 +1906,60 @@ function ParentsTable({
   if (parents.length === 0) {
     return (
       <div style={styles.emptyCard}>
-        <div style={styles.emptyIcon}>
-          👨‍👩‍👧
-        </div>
-
+        <div style={styles.emptyIcon}>👨‍👩‍👧</div>
         <h2>Aucun parent trouvé</h2>
-
-        <p>
-          Aucun parent ne correspond aux filtres
-          sélectionnés.
-        </p>
+        <p>Aucun parent ne correspond aux filtres sélectionnés.</p>
       </div>
     )
   }
 
   return (
-    <div style={styles.tableCard}>
-      <div style={styles.tableWrapper}>
+    <div style={styles.tableCard} className="tableCard">
+      <div style={styles.tableWrapper} className="tableWrapper">
         <table style={styles.table}>
           <thead>
             <tr>
-              <th style={styles.th}>
-                Parent
-              </th>
-
-              <th style={styles.th}>
-                Enfant(s)
-              </th>
-
-              <th style={styles.th}>
-                Classe(s)
-              </th>
-
-              <th style={styles.th}>
-                Téléphone
-              </th>
-
-              <th style={styles.th}>
-                Statut
-              </th>
-
-              <th style={styles.th}>
-                Action
-              </th>
+              <th style={styles.th}>Parent</th>
+              <th style={styles.th}>Enfant(s)</th>
+              <th style={styles.th}>Classe(s)</th>
+              <th style={styles.th}>Téléphone</th>
+              <th style={styles.th}>Statut</th>
+              <th style={styles.th} className="no-print">Action</th>
             </tr>
           </thead>
 
           <tbody>
             {parents.map((parent) => {
-              const children =
-                childrenByParent.get(
-                  parent.id,
-                ) ?? []
+              const children = childrenByParent.get(parent.id) ?? []
+              const phone = getParentPhone(parent)
 
-              const phone =
-                getParentPhone(parent)
-
-              const classNames =
-                Array.from(
-                  new Set(
-                    children
-                      .map((child) =>
-                        child.classe_id
-                          ? classMap.get(
-                              child.classe_id,
-                            )
-                          : null,
-                      )
-                      .filter(
-                        (
-                          value,
-                        ): value is string =>
-                          Boolean(value),
-                      ),
-                  ),
-                )
+              const classNames = Array.from(
+                new Set(
+                  children
+                    .map((child) =>
+                      child.classe_id
+                        ? classMap.get(child.classe_id)
+                        : null,
+                    )
+                    .filter(
+                      (value): value is string => Boolean(value),
+                    ),
+                ),
+              )
 
               return (
                 <tr key={parent.id}>
                   <td style={styles.td}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onView(parent)
-                      }
-                      style={styles.nameButton}
-                    >
+                    <strong>
                       {fullName(
                         parent.nom,
                         parent.postnom,
                         parent.prenom,
                       )}
-                    </button>
+                    </strong>
 
                     {parent.lien_parente && (
-                      <div
-                        style={
-                          styles.smallSecondary
-                        }
-                      >
+                      <div style={styles.smallSecondary}>
                         {parent.lien_parente}
                       </div>
                     )}
@@ -1723,44 +1967,22 @@ function ParentsTable({
 
                   <td style={styles.td}>
                     {children.length > 0 ? (
-                      <div
-                        style={
-                          styles.childrenList
-                        }
-                      >
-                        {children
-                          .slice(0, 2)
-                          .map((child) => (
-                            <span
-                              key={child.id}
-                              style={
-                                styles.childBadge
-                              }
-                            >
-                              {fullName(
-                                child.nom,
-                                child.postnom,
-                                child.prenom,
-                              )}
-                            </span>
-                          ))}
-
-                        {children.length > 2 && (
+                      <div style={styles.childrenList}>
+                        {children.map((child) => (
                           <span
-                            style={
-                              styles.moreBadge
-                            }
+                            key={child.id}
+                            style={styles.childBadge}
                           >
-                            +{children.length - 2}
+                            {fullName(
+                              child.nom,
+                              child.postnom,
+                              child.prenom,
+                            )}
                           </span>
-                        )}
+                        ))}
                       </div>
                     ) : (
-                      <span
-                        style={
-                          styles.mutedText
-                        }
-                      >
+                      <span style={styles.mutedText}>
                         Aucun élève lié
                       </span>
                     )}
@@ -1768,52 +1990,29 @@ function ParentsTable({
 
                   <td style={styles.td}>
                     {classNames.length > 0 ? (
-                      classNames.map(
-                        (name) => (
-                          <span
-                            key={name}
-                            style={
-                              styles.classBadge
-                            }
-                          >
-                            {name}
-                          </span>
-                        ),
-                      )
+                      classNames.map((name) => (
+                        <span key={name} style={styles.classBadge}>
+                          {name}
+                        </span>
+                      ))
                     ) : (
-                      <span
-                        style={
-                          styles.mutedText
-                        }
-                      >
-                        —
-                      </span>
+                      <span style={styles.mutedText}>—</span>
                     )}
                   </td>
 
                   <td style={styles.td}>
                     {phone ? (
                       <div>
-                        <strong>
-                          {phone}
-                        </strong>
+                        <strong>{phone}</strong>
 
                         {parent.whatsapp && (
-                          <div
-                            style={
-                              styles.whatsappLabel
-                            }
-                          >
+                          <div style={styles.whatsappLabel}>
                             📱 WhatsApp
                           </div>
                         )}
                       </div>
                     ) : (
-                      <span
-                        style={
-                          styles.noPhone
-                        }
-                      >
+                      <span style={styles.noPhone}>
                         Aucun numéro
                       </span>
                     )}
@@ -1827,46 +2026,26 @@ function ParentsTable({
                           : styles.inactiveBadge
                       }
                     >
-                      {parent.actif !== false
-                        ? "Actif"
-                        : "Inactif"}
+                      {parent.actif !== false ? "Actif" : "Inactif"}
                     </span>
                   </td>
 
-                  <td style={styles.td}>
-                    <div
-                      style={
-                        styles.rowActions
-                      }
-                    >
+                  <td style={styles.td} className="no-print">
+                    <div style={styles.rowActions}>
                       <button
                         type="button"
-                        onClick={() =>
-                          onView(parent)
-                        }
-                        style={
-                          styles.viewButton
-                        }
+                        onClick={() => onView(parent)}
+                        style={styles.viewButton}
+                        title="Voir le parent"
                       >
                         👁️
                       </button>
 
                       <button
                         type="button"
-                        onClick={() =>
-                          onMessage(parent)
-                        }
-                        disabled={!phone}
-                        style={
-                          phone
-                            ? styles.whatsappSmallButton
-                            : styles.disabledButton
-                        }
-                        title={
-                          phone
-                            ? "Préparer un message WhatsApp"
-                            : "Aucun numéro"
-                        }
+                        onClick={() => onMessage(parent)}
+                        style={styles.whatsappSmallButton}
+                        title="Préparer un message WhatsApp"
                       >
                         📱
                       </button>
@@ -1892,63 +2071,35 @@ function HistoryTable({
   onDelete,
 }: {
   messages: MessageWhatsApp[]
-  onView: (
-    message: MessageWhatsApp,
-  ) => void
-  onDelete: (
-    message: MessageWhatsApp,
-  ) => void | Promise<void>
+  onView: (message: MessageWhatsApp) => void
+  onDelete: (message: MessageWhatsApp) => void | Promise<void>
 }) {
   if (messages.length === 0) {
     return (
       <div style={styles.emptyCard}>
-        <div style={styles.emptyIcon}>
-          💬
-        </div>
-
+        <div style={styles.emptyIcon}>💬</div>
         <h2>Aucun message trouvé</h2>
-
         <p>
-          L'historique ne contient aucun message
-          correspondant aux filtres.
+          L'historique ne contient aucun message correspondant
+          aux filtres.
         </p>
       </div>
     )
   }
 
   return (
-    <div style={styles.tableCard}>
-      <div style={styles.tableWrapper}>
+    <div style={styles.tableCard} className="tableCard">
+      <div style={styles.tableWrapper} className="tableWrapper">
         <table style={styles.table}>
           <thead>
             <tr>
-              <th style={styles.th}>
-                Parent
-              </th>
-
-              <th style={styles.th}>
-                Élève
-              </th>
-
-              <th style={styles.th}>
-                Classe
-              </th>
-
-              <th style={styles.th}>
-                Objet
-              </th>
-
-              <th style={styles.th}>
-                Statut
-              </th>
-
-              <th style={styles.th}>
-                Date
-              </th>
-
-              <th style={styles.th}>
-                Actions
-              </th>
+              <th style={styles.th}>Parent</th>
+              <th style={styles.th}>Élève</th>
+              <th style={styles.th}>Classe</th>
+              <th style={styles.th}>Objet et message</th>
+              <th style={styles.th}>Statut</th>
+              <th style={styles.th}>Date</th>
+              <th style={styles.th} className="no-print">Actions</th>
             </tr>
           </thead>
 
@@ -1956,18 +2107,9 @@ function HistoryTable({
             {messages.map((message) => (
               <tr key={message.id}>
                 <td style={styles.td}>
-                  <strong>
-                    {message.parent_nom ||
-                      "Parent"}
-                  </strong>
-
-                  <div
-                    style={
-                      styles.smallSecondary
-                    }
-                  >
-                    {message.telephone ||
-                      "—"}
+                  <strong>{message.parent_nom || "Parent"}</strong>
+                  <div style={styles.smallSecondary}>
+                    {message.telephone || "—"}
                   </div>
                 </td>
 
@@ -1980,19 +2122,11 @@ function HistoryTable({
                 </td>
 
                 <td style={styles.td}>
-                  <div
-                    style={
-                      styles.historyObject
-                    }
-                  >
+                  <div style={styles.historyObject}>
                     {message.objet || "—"}
                   </div>
 
-                  <div
-                    style={
-                      styles.messagePreview
-                    }
-                  >
+                  <div style={styles.messagePreview}>
                     {message.message}
                   </div>
                 </td>
@@ -2000,54 +2134,37 @@ function HistoryTable({
                 <td style={styles.td}>
                   <span
                     style={
-                      message.statut ===
-                      "envoye"
+                      message.statut === "envoye"
                         ? styles.sentBadge
-                        : message.statut ===
-                            "prepare"
+                        : message.statut === "prepare"
                           ? styles.preparedBadge
                           : styles.draftBadge
                     }
                   >
-                    {STATUS_LABELS[
-                      message.statut
-                    ] ||
-                      message.statut}
+                    {STATUS_LABELS[message.statut] || message.statut}
                   </span>
                 </td>
 
                 <td style={styles.td}>
                   {formatDate(
-                    message.created_at,
+                    message.created_at || message.date_envoi,
                   )}
                 </td>
 
-                <td style={styles.td}>
-                  <div
-                    style={
-                      styles.rowActions
-                    }
-                  >
+                <td style={styles.td} className="no-print">
+                  <div style={styles.rowActions}>
                     <button
                       type="button"
-                      onClick={() =>
-                        onView(message)
-                      }
-                      style={
-                        styles.viewButton
-                      }
+                      onClick={() => onView(message)}
+                      style={styles.viewButton}
                     >
                       👁️
                     </button>
 
                     <button
                       type="button"
-                      onClick={() =>
-                        onDelete(message)
-                      }
-                      style={
-                        styles.deleteButton
-                      }
+                      onClick={() => void onDelete(message)}
+                      style={styles.deleteButton}
                     >
                       🗑️
                     </button>
@@ -2079,25 +2196,16 @@ function ParentDetails({
   onClose: () => void
   onMessage: () => void
 }) {
-  const phone =
-    getParentPhone(parent)
-
   return (
     <div style={styles.overlay}>
       <div style={styles.modalMedium}>
         <div style={styles.modalHeader}>
           <div>
-            <div style={styles.modalEyebrow}>
-              FICHE PARENT
-            </div>
+            <div style={styles.modalEyebrow}>FICHE PARENT</div>
 
             <h2 style={styles.modalTitle}>
               👨‍👩‍👧{" "}
-              {fullName(
-                parent.nom,
-                parent.postnom,
-                parent.prenom,
-              )}
+              {fullName(parent.nom, parent.postnom, parent.prenom)}
             </h2>
           </div>
 
@@ -2111,64 +2219,26 @@ function ParentDetails({
         </div>
 
         <div style={styles.detailsGrid}>
-          <DetailItem
-            label="Téléphone"
-            value={parent.telephone}
-          />
-
-          <DetailItem
-            label="WhatsApp"
-            value={parent.whatsapp}
-          />
-
-          <DetailItem
-            label="E-mail"
-            value={parent.email}
-          />
-
-          <DetailItem
-            label="Lien de parenté"
-            value={parent.lien_parente}
-          />
-
-          <DetailItem
-            label="Profession"
-            value={parent.profession}
-          />
-
-          <DetailItem
-            label="Adresse"
-            value={parent.adresse}
-          />
+          <DetailItem label="Téléphone" value={parent.telephone} />
+          <DetailItem label="WhatsApp" value={parent.whatsapp} />
+          <DetailItem label="E-mail" value={parent.email} />
+          <DetailItem label="Lien de parenté" value={parent.lien_parente} />
+          <DetailItem label="Profession" value={parent.profession} />
+          <DetailItem label="Adresse" value={parent.adresse} />
         </div>
 
         <div style={styles.childrenSection}>
-          <h3 style={styles.childrenTitle}>
-            👨‍🎓 Élève(s) lié(s)
-          </h3>
+          <h3 style={styles.childrenTitle}>👨‍🎓 Élève(s) lié(s)</h3>
 
           {children.length === 0 ? (
             <div style={styles.noChildren}>
               Aucun élève lié à ce parent.
             </div>
           ) : (
-            <div
-              style={
-                styles.detailChildrenList
-              }
-            >
+            <div style={styles.detailChildrenList}>
               {children.map((child) => (
-                <div
-                  key={child.id}
-                  style={styles.detailChild}
-                >
-                  <div
-                    style={
-                      styles.detailChildIcon
-                    }
-                  >
-                    🎓
-                  </div>
+                <div key={child.id} style={styles.detailChild}>
+                  <div style={styles.detailChildIcon}>🎓</div>
 
                   <div>
                     <strong>
@@ -2179,16 +2249,9 @@ function ParentDetails({
                       )}
                     </strong>
 
-                    <div
-                      style={
-                        styles.smallSecondary
-                      }
-                    >
+                    <div style={styles.smallSecondary}>
                       {child.classe_id
-                        ? classMap.get(
-                            child.classe_id,
-                          ) ??
-                          "Classe inconnue"
+                        ? classMap.get(child.classe_id) ?? "Classe inconnue"
                         : "Classe non définie"}
                     </div>
                   </div>
@@ -2210,12 +2273,7 @@ function ParentDetails({
           <button
             type="button"
             onClick={onMessage}
-            disabled={!phone}
-            style={
-              phone
-                ? styles.whatsappButton
-                : styles.disabledButtonLarge
-            }
+            style={styles.whatsappButton}
           >
             📱 Préparer WhatsApp
           </button>
@@ -2243,9 +2301,7 @@ function MessageDetails({
       <div style={styles.modalMedium}>
         <div style={styles.modalHeader}>
           <div>
-            <div style={styles.modalEyebrow}>
-              COMMUNICATION
-            </div>
+            <div style={styles.modalEyebrow}>COMMUNICATION</div>
 
             <h2 style={styles.modalTitle}>
               💬 Détails du message
@@ -2262,63 +2318,24 @@ function MessageDetails({
         </div>
 
         <div style={styles.messageDetails}>
-          <DetailItem
-            label="Parent"
-            value={message.parent_nom}
-          />
-
-          <DetailItem
-            label="Téléphone"
-            value={message.telephone}
-          />
-
-          <DetailItem
-            label="Élève"
-            value={message.eleve_nom}
-          />
-
-          <DetailItem
-            label="Classe"
-            value={message.classe_nom}
-          />
-
-          <DetailItem
-            label="Objet"
-            value={message.objet}
-          />
-
+          <DetailItem label="Parent" value={message.parent_nom} />
+          <DetailItem label="Téléphone" value={message.telephone} />
+          <DetailItem label="Élève" value={message.eleve_nom} />
+          <DetailItem label="Classe" value={message.classe_nom} />
+          <DetailItem label="Objet" value={message.objet} />
           <DetailItem
             label="Statut"
-            value={
-              STATUS_LABELS[
-                message.statut
-              ] ||
-              message.statut
-            }
+            value={STATUS_LABELS[message.statut] || message.statut}
           />
-
           <DetailItem
             label="Date"
-            value={formatDate(
-              message.created_at,
-            )}
+            value={formatDate(message.created_at || message.date_envoi)}
           />
         </div>
 
         <div style={styles.fullMessage}>
-          <div
-            style={
-              styles.fullMessageTitle
-            }
-          >
-            Message
-          </div>
-
-          <div
-            style={
-              styles.fullMessageBody
-            }
-          >
+          <div style={styles.fullMessageTitle}>Message</div>
+          <div style={styles.fullMessageBody}>
             {message.message}
           </div>
         </div>
@@ -2335,9 +2352,7 @@ function MessageDetails({
           <button
             type="button"
             onClick={onDelete}
-            style={
-              styles.deleteButtonLarge
-            }
+            style={styles.deleteButtonLarge}
           >
             🗑️ Supprimer
           </button>
@@ -2360,13 +2375,8 @@ function DetailItem({
 }) {
   return (
     <div style={styles.detailItem}>
-      <div style={styles.detailLabel}>
-        {label}
-      </div>
-
-      <div style={styles.detailValue}>
-        {value || "—"}
-      </div>
+      <div style={styles.detailLabel}>{label}</div>
+      <div style={styles.detailValue}>{value || "—"}</div>
     </div>
   )
 }
@@ -2375,14 +2385,10 @@ function DetailItem({
 // STYLES
 // ============================================================
 
-const styles: Record<
-  string,
-  CSSProperties
-> = {
+const styles: Record<string, CSSProperties> = {
   page: {
     minHeight: "100vh",
-    background:
-      "linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)",
+    background: "linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)",
     color: "#111827",
     padding: "24px",
     fontFamily:
@@ -2419,7 +2425,7 @@ const styles: Record<
     fontSize: "11px",
     fontWeight: 800,
     letterSpacing: "0.12em",
-    color: "#16a34a",
+    color: `#${RED}`,
     marginBottom: "6px",
   },
 
@@ -2447,7 +2453,7 @@ const styles: Record<
 
   primaryButton: {
     border: "none",
-    background: "#111827",
+    background: `#${RED}`,
     color: "#ffffff",
     borderRadius: "10px",
     padding: "11px 16px",
@@ -2465,9 +2471,19 @@ const styles: Record<
     fontWeight: 700,
   },
 
+  excelButton: {
+    border: "none",
+    background: "#166534",
+    color: "#ffffff",
+    borderRadius: "10px",
+    padding: "11px 16px",
+    cursor: "pointer",
+    fontWeight: 800,
+  },
+
   prepareButton: {
     border: "none",
-    background: "#2563eb",
+    background: `#${RED_DARK}`,
     color: "#ffffff",
     borderRadius: "10px",
     padding: "11px 16px",
@@ -2507,8 +2523,7 @@ const styles: Record<
 
   statsGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
     gap: "14px",
     marginBottom: "20px",
   },
@@ -2521,15 +2536,14 @@ const styles: Record<
     display: "flex",
     alignItems: "center",
     gap: "14px",
-    boxShadow:
-      "0 4px 16px rgba(15, 23, 42, 0.04)",
+    boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)",
   },
 
   statIcon: {
     width: "48px",
     height: "48px",
     borderRadius: "13px",
-    background: "#f3f4f6",
+    background: PALE_RED,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -2537,27 +2551,10 @@ const styles: Record<
     flexShrink: 0,
   },
 
-  statContent: {
-    minWidth: 0,
-  },
-
-  statLabel: {
-    color: "#6b7280",
-    fontSize: "12px",
-    fontWeight: 700,
-  },
-
-  statValue: {
-    fontSize: "26px",
-    fontWeight: 850,
-    marginTop: "2px",
-  },
-
-  statDescription: {
-    color: "#9ca3af",
-    fontSize: "11px",
-    marginTop: "2px",
-  },
+  statContent: { minWidth: 0 },
+  statLabel: { color: "#6b7280", fontSize: "12px", fontWeight: 700 },
+  statValue: { fontSize: "26px", fontWeight: 850, marginTop: "2px" },
+  statDescription: { color: "#9ca3af", fontSize: "11px", marginTop: "2px" },
 
   tabsCard: {
     display: "flex",
@@ -2582,7 +2579,7 @@ const styles: Record<
 
   activeTab: {
     border: "none",
-    background: "#111827",
+    background: `#${RED}`,
     color: "#ffffff",
     borderRadius: "8px",
     padding: "10px 15px",
@@ -2606,17 +2603,8 @@ const styles: Record<
     flexWrap: "wrap",
   },
 
-  sectionTitle: {
-    margin: 0,
-    fontSize: "18px",
-    fontWeight: 800,
-  },
-
-  sectionDescription: {
-    margin: "4px 0 0",
-    color: "#6b7280",
-    fontSize: "12px",
-  },
+  sectionTitle: { margin: 0, fontSize: "18px", fontWeight: 800 },
+  sectionDescription: { margin: "4px 0 0", color: "#6b7280", fontSize: "12px" },
 
   filterActions: {
     display: "flex",
@@ -2653,10 +2641,7 @@ const styles: Record<
     textAlign: "center",
   },
 
-  loadingIcon: {
-    fontSize: "38px",
-    marginBottom: "10px",
-  },
+  loadingIcon: { fontSize: "38px", marginBottom: "10px" },
 
   emptyCard: {
     background: "#ffffff",
@@ -2666,24 +2651,17 @@ const styles: Record<
     textAlign: "center",
   },
 
-  emptyIcon: {
-    fontSize: "46px",
-    marginBottom: "12px",
-  },
+  emptyIcon: { fontSize: "46px", marginBottom: "12px" },
 
   tableCard: {
     background: "#ffffff",
     border: "1px solid #e5e7eb",
     borderRadius: "16px",
     overflow: "hidden",
-    boxShadow:
-      "0 4px 16px rgba(15, 23, 42, 0.04)",
+    boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)",
   },
 
-  tableWrapper: {
-    width: "100%",
-    overflowX: "auto",
-  },
+  tableWrapper: { width: "100%", overflowX: "auto" },
 
   table: {
     width: "100%",
@@ -2694,9 +2672,9 @@ const styles: Record<
   th: {
     textAlign: "left",
     padding: "13px 14px",
-    background: "#f8fafc",
-    borderBottom: "1px solid #e5e7eb",
-    color: "#4b5563",
+    background: PALE_RED,
+    borderBottom: `2px solid #${RED}`,
+    color: `#${RED_DARK}`,
     fontSize: "11px",
     textTransform: "uppercase",
     letterSpacing: "0.05em",
@@ -2721,39 +2699,17 @@ const styles: Record<
     textAlign: "left",
   },
 
-  smallSecondary: {
-    marginTop: "3px",
-    color: "#9ca3af",
-    fontSize: "11px",
-  },
+  smallSecondary: { marginTop: "3px", color: "#9ca3af", fontSize: "11px" },
+  mutedText: { color: "#9ca3af" },
+  noPhone: { color: "#dc2626", fontSize: "12px", fontWeight: 700 },
+  whatsappLabel: { color: "#16a34a", fontSize: "11px", marginTop: "3px", fontWeight: 700 },
 
-  mutedText: {
-    color: "#9ca3af",
-  },
-
-  noPhone: {
-    color: "#dc2626",
-    fontSize: "12px",
-    fontWeight: 700,
-  },
-
-  whatsappLabel: {
-    color: "#16a34a",
-    fontSize: "11px",
-    marginTop: "3px",
-    fontWeight: 700,
-  },
-
-  childrenList: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "5px",
-  },
+  childrenList: { display: "flex", flexWrap: "wrap", gap: "5px" },
 
   childBadge: {
     display: "inline-block",
-    background: "#eff6ff",
-    color: "#1d4ed8",
+    background: "#f8eeee",
+    color: `#${RED_DARK}`,
     borderRadius: "999px",
     padding: "4px 8px",
     fontSize: "11px",
@@ -2814,8 +2770,8 @@ const styles: Record<
 
   preparedBadge: {
     display: "inline-block",
-    background: "#dbeafe",
-    color: "#1d4ed8",
+    background: "#f4e2e2",
+    color: `#${RED_DARK}`,
     borderRadius: "999px",
     padding: "5px 9px",
     fontSize: "11px",
@@ -2832,10 +2788,7 @@ const styles: Record<
     fontWeight: 800,
   },
 
-  rowActions: {
-    display: "flex",
-    gap: "6px",
-  },
+  rowActions: { display: "flex", gap: "6px" },
 
   viewButton: {
     width: "34px",
@@ -2856,16 +2809,6 @@ const styles: Record<
     cursor: "pointer",
   },
 
-  disabledButton: {
-    width: "34px",
-    height: "34px",
-    border: "1px solid #e5e7eb",
-    background: "#f3f4f6",
-    color: "#9ca3af",
-    borderRadius: "8px",
-    cursor: "not-allowed",
-  },
-
   deleteButton: {
     width: "34px",
     height: "34px",
@@ -2876,10 +2819,7 @@ const styles: Record<
     cursor: "pointer",
   },
 
-  historyObject: {
-    fontWeight: 800,
-    color: "#111827",
-  },
+  historyObject: { fontWeight: 800, color: "#111827" },
 
   messagePreview: {
     marginTop: "4px",
@@ -2894,8 +2834,7 @@ const styles: Record<
   overlay: {
     position: "fixed",
     inset: 0,
-    background:
-      "rgba(15, 23, 42, 0.58)",
+    background: "rgba(15, 23, 42, 0.58)",
     zIndex: 1000,
     display: "flex",
     alignItems: "center",
@@ -2909,8 +2848,7 @@ const styles: Record<
     overflowY: "auto",
     background: "#ffffff",
     borderRadius: "18px",
-    boxShadow:
-      "0 25px 80px rgba(15, 23, 42, 0.25)",
+    boxShadow: "0 25px 80px rgba(15, 23, 42, 0.25)",
   },
 
   modalMedium: {
@@ -2919,8 +2857,7 @@ const styles: Record<
     overflowY: "auto",
     background: "#ffffff",
     borderRadius: "18px",
-    boxShadow:
-      "0 25px 80px rgba(15, 23, 42, 0.25)",
+    boxShadow: "0 25px 80px rgba(15, 23, 42, 0.25)",
   },
 
   modalHeader: {
@@ -2929,23 +2866,18 @@ const styles: Record<
     alignItems: "flex-start",
     gap: "16px",
     padding: "22px",
-    borderBottom:
-      "1px solid #e5e7eb",
+    borderBottom: "1px solid #e5e7eb",
   },
 
   modalEyebrow: {
-    color: "#16a34a",
+    color: `#${RED}`,
     fontSize: "10px",
     fontWeight: 800,
     letterSpacing: "0.12em",
     marginBottom: "5px",
   },
 
-  modalTitle: {
-    margin: 0,
-    fontSize: "21px",
-    fontWeight: 850,
-  },
+  modalTitle: { margin: 0, fontSize: "21px", fontWeight: 850 },
 
   closeButton: {
     width: "36px",
@@ -2959,23 +2891,16 @@ const styles: Record<
     color: "#4b5563",
   },
 
-  form: {
-    padding: "22px",
-  },
+  form: { padding: "22px" },
 
   formGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(2, minmax(0, 1fr))",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: "16px",
     marginBottom: "16px",
   },
 
-  field: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "7px",
-  },
+  field: { display: "flex", flexDirection: "column", gap: "7px" },
 
   labelRow: {
     display: "flex",
@@ -2983,16 +2908,8 @@ const styles: Record<
     alignItems: "center",
   },
 
-  label: {
-    fontSize: "12px",
-    fontWeight: 800,
-    color: "#374151",
-  },
-
-  counter: {
-    color: "#9ca3af",
-    fontSize: "11px",
-  },
+  label: { fontSize: "12px", fontWeight: 800, color: "#374151" },
+  counter: { color: "#9ca3af", fontSize: "11px" },
 
   input: {
     width: "100%",
@@ -3040,11 +2957,7 @@ const styles: Record<
     fontSize: "20px",
   },
 
-  recipientSecondary: {
-    color: "#166534",
-    fontSize: "11px",
-    marginTop: "3px",
-  },
+  recipientSecondary: { color: "#166534", fontSize: "11px", marginTop: "3px" },
 
   previewBox: {
     marginTop: "16px",
@@ -3059,8 +2972,7 @@ const styles: Record<
     justifyContent: "space-between",
     alignItems: "center",
     padding: "10px 12px",
-    borderBottom:
-      "1px solid #e5e7eb",
+    borderBottom: "1px solid #e5e7eb",
     fontSize: "12px",
     fontWeight: 800,
   },
@@ -3092,8 +3004,7 @@ const styles: Record<
     flexWrap: "wrap",
     paddingTop: "20px",
     marginTop: "20px",
-    borderTop:
-      "1px solid #e5e7eb",
+    borderTop: "1px solid #e5e7eb",
   },
 
   cancelButton: {
@@ -3104,16 +3015,6 @@ const styles: Record<
     padding: "10px 14px",
     cursor: "pointer",
     fontWeight: 700,
-  },
-
-  disabledButtonLarge: {
-    border: "1px solid #e5e7eb",
-    background: "#f3f4f6",
-    color: "#9ca3af",
-    borderRadius: "9px",
-    padding: "10px 14px",
-    cursor: "not-allowed",
-    fontWeight: 800,
   },
 
   deleteButtonLarge: {
@@ -3128,8 +3029,7 @@ const styles: Record<
 
   detailsGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(2, minmax(0, 1fr))",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: "12px",
     padding: "22px 22px 0",
   },
@@ -3157,15 +3057,8 @@ const styles: Record<
     wordBreak: "break-word",
   },
 
-  childrenSection: {
-    padding: "22px",
-  },
-
-  childrenTitle: {
-    margin: "0 0 12px",
-    fontSize: "15px",
-    fontWeight: 800,
-  },
+  childrenSection: { padding: "22px" },
+  childrenTitle: { margin: "0 0 12px", fontSize: "15px", fontWeight: 800 },
 
   noChildren: {
     background: "#f9fafb",
@@ -3175,10 +3068,7 @@ const styles: Record<
     fontSize: "13px",
   },
 
-  detailChildrenList: {
-    display: "grid",
-    gap: "8px",
-  },
+  detailChildrenList: { display: "grid", gap: "8px" },
 
   detailChild: {
     display: "flex",
@@ -3193,7 +3083,7 @@ const styles: Record<
     width: "36px",
     height: "36px",
     borderRadius: "9px",
-    background: "#eff6ff",
+    background: PALE_RED,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -3201,8 +3091,7 @@ const styles: Record<
 
   messageDetails: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(2, minmax(0, 1fr))",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: "10px",
     padding: "22px 22px 0",
   },
@@ -3217,8 +3106,7 @@ const styles: Record<
   fullMessageTitle: {
     background: "#f8fafc",
     padding: "10px 12px",
-    borderBottom:
-      "1px solid #e5e7eb",
+    borderBottom: "1px solid #e5e7eb",
     fontSize: "12px",
     fontWeight: 800,
   },

@@ -1,0 +1,87 @@
+
+:root {
+  /* Identité visuelle JM GESTION */
+  --jm-primary: #8F1D1D;
+  --jm-primary-hover: #741717;
+  --jm-primary-dark: #641414;
+  --jm-primary-light: #F8EAEA;
+
+  /* Couleurs générales */
+  --jm-black: #171717;
+  --jm-white: #FFFFFF;
+  --jm-background: #F7F8FA;
+  --jm-surface: #FFFFFF;
+  --jm-surface-muted: #F4F4F5;
+  --jm-text: #292929;
+  --jm-text-secondary: #71717A;
+  --jm-border: #E5E7EB;
+  --jm-border-strong: #D1D5DB;
+
+  /* Couleurs de statut */
+  --jm-success: #15803D;
+  --jm-success-light: #DCFCE7;
+  --jm-warning: #A16207;
+  --jm-warning-light: #FEF3C7;
+  --jm-danger: #B42318;
+  --jm-danger-light: #FEE4E2;
+  --jm-info: #1D4ED8;
+  --jm-info-light: #DBEAFE;
+
+  /* Navigation */
+  --jm-sidebar-bg: #171717;
+  --jm-sidebar-text: #F3F4F6;
+  --jm-sidebar-muted: #A3A3A3;
+  --jm-sidebar-hover: #303030;
+  --jm-sidebar-active-bg: #8F1D1D;
+  --jm-sidebar-active-text: #FFFFFF;
+  --jm-sidebar-width: 260px;
+
+  /* En-tête */
+  --jm-header-bg: #FFFFFF;
+  --jm-header-height: 72px;
+
+  /* Interactions */
+  --jm-hover-bg: #F4E2E2;
+  --jm-focus-ring: 0 0 0 3px rgb(143 29 29 / 20%);
+  --jm-disabled-opacity: 0.55;
+  --jm-transition: 180ms ease;
+
+  /* Tableaux */
+  --jm-table-header-bg: #F8F8FA;
+  --jm-table-row-hover: #F9EEEE;
+
+  /* Typographie */
+  --jm-font-size-xs: 12px;
+  --jm-font-size-sm: 13px;
+  --jm-font-size-md: 14px;
+  --jm-font-size-lg: 18px;
+
+  /* Espacements */
+  --jm-space-2: 8px;
+  --jm-space-3: 12px;
+  --jm-space-4: 16px;
+  --jm-space-5: 20px;
+  --jm-space-6: 24px;
+  --jm-space-8: 32px;
+
+  /* Dimensions */
+  --jm-content-max-width: 1600px;
+  --jm-page-padding: 24px;
+
+  /* Coins et ombres */
+  --jm-radius-md: 8px;
+  --jm-radius-lg: 12px;
+  --jm-radius-xl: 18px;
+  --jm-shadow-sm: 0 2px 8px rgb(0 0 0 / 5%);
+  --jm-shadow-lg: 0 12px 35px rgb(0 0 0 / 18%);
+}
+
+/* Adaptation des dimensions */
+@media (max-width: 768px) {
+  :root {
+    --jm-sidebar-width: 100%;
+    --jm-page-padding: 12px;
+    --jm-space-6: 16px;
+    --jm-space-8: 24px;
+  }
+}

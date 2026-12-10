@@ -75,97 +75,105 @@ const formInitial: FormData = {
   actif: true,
 }
 
-export default function Eleves({
-  establishmentId,
-  onBack,
-}: ElevesProps) {
+export default function Eleves({ establishmentId, onBack }: ElevesProps) {
   const [eleves, setEleves] = useState<Eleve[]>([])
   const [classes, setClasses] = useState<Classe[]>([])
   const [parents, setParents] = useState<Parent[]>([])
-
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [actionId, setActionId] = useState<string | null>(null)
-
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-
   const [search, setSearch] = useState("")
   const [classeFilter, setClasseFilter] = useState("")
   const [parentFilter, setParentFilter] = useState("")
   const [statutFilter, setStatutFilter] = useState("actifs")
-
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
-
   const [form, setForm] = useState<FormData>(formInitial)
 
   useEffect(() => {
     if (!establishmentId) return
-
-    chargerDonnees()
+    void chargerDonnees()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [establishmentId])
 
-  async function chargerDonnees() {
-    if (!establishmentId) return
+  async function enregistrerActivite(
+    action: string,
+    description: string,
+    referenceId?: string,
+    module = "ELEVES"
+  ) {
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser()
 
-    setLoading(true)
+      if (userError) throw userError
+      if (!user) {
+        console.error("Journal : aucun utilisateur connecté, activité non enregistrée.")
+        return
+      }
+
+      const donneesActivite: {
+        etablissement_id: string
+        establishment_id: string
+        utilisateur_id: string
+        module: string
+        action: string
+        description: string
+        reference_id?: string
+      } = {
+        etablissement_id: establishmentId,
+        establishment_id: establishmentId,
+        utilisateur_id: user.id,
+        module,
+        action,
+        description,
+      }
+
+      if (referenceId) donneesActivite.reference_id = referenceId
+
+      const { error } = await supabase
+        .from("journal_activites")
+        .insert(donneesActivite)
+
+      if (error) throw error
+    } catch (err) {
+      console.error("Impossible d'enregistrer l'activité dans le journal :", err)
+    }
+  }
+
+  async function chargerDonnees(afficherChargement = true) {
+    if (!establishmentId) return
+    if (afficherChargement) setLoading(true)
     setError("")
 
     try {
-      const [
-        elevesResult,
-        classesResult,
-        parentsResult,
-      ] = await Promise.all([
+      const [elevesResult, classesResult, parentsResult] = await Promise.all([
         supabase
           .from("eleves")
           .select(`
-            id,
-            establishment_id,
-            nom,
-            postnom,
-            prenom,
-            sexe,
-            date_naissance,
-            lieu_naissance,
-            adresse,
-            telephone,
-            classe_id,
-            parent_id,
-            matricule,
-            actif,
-            created_at
+            id, establishment_id, nom, postnom, prenom, sexe,
+            date_naissance, lieu_naissance, adresse, telephone,
+            classe_id, parent_id, matricule, actif, created_at
           `)
           .eq("establishment_id", establishmentId)
           .order("nom", { ascending: true })
           .order("prenom", { ascending: true }),
-
         supabase
           .from("classes")
           .select(`
-            id,
-            establishment_id,
-            nom,
-            niveau,
-            section,
-            annee_scolaire,
-            capacite,
-            actif
+            id, establishment_id, nom, niveau, section,
+            annee_scolaire, capacite, actif
           `)
           .eq("establishment_id", establishmentId)
           .order("nom", { ascending: true }),
-
         supabase
           .from("parents")
           .select(`
-            id,
-            establishment_id,
-            nom,
-            postnom,
-            prenom,
-            telephone,
-            email
+            id, establishment_id, nom, postnom, prenom, telephone, email
           `)
           .eq("establishment_id", establishmentId)
           .order("nom", { ascending: true })
@@ -173,83 +181,50 @@ export default function Eleves({
       ])
 
       if (elevesResult.error) {
-        throw new Error(
-          "Erreur lors du chargement des élèves : " +
-            elevesResult.error.message
-        )
+        throw new Error("Erreur lors du chargement des élèves : " + elevesResult.error.message)
       }
-
       if (classesResult.error) {
-        throw new Error(
-          "Erreur lors du chargement des classes : " +
-            classesResult.error.message
-        )
+        throw new Error("Erreur lors du chargement des classes : " + classesResult.error.message)
       }
-
       if (parentsResult.error) {
-        throw new Error(
-          "Erreur lors du chargement des parents : " +
-            parentsResult.error.message
-        )
+        throw new Error("Erreur lors du chargement des parents : " + parentsResult.error.message)
       }
 
       setEleves((elevesResult.data || []) as Eleve[])
       setClasses((classesResult.data || []) as Classe[])
       setParents((parentsResult.data || []) as Parent[])
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-
       setError(
-        err?.message ||
-          "Une erreur est survenue lors du chargement des données."
+        err instanceof Error
+          ? err.message
+          : "Une erreur est survenue lors du chargement des données."
       )
     } finally {
-      setLoading(false)
+      if (afficherChargement) setLoading(false)
     }
   }
 
   function getClasse(classeId: string | null) {
     if (!classeId) return null
-
-    return (
-      classes.find((classe) => classe.id === classeId) ||
-      null
-    )
+    return classes.find((classe) => classe.id === classeId) || null
   }
 
   function getParent(parentId: string | null) {
     if (!parentId) return null
-
-    return (
-      parents.find((parent) => parent.id === parentId) ||
-      null
-    )
+    return parents.find((parent) => parent.id === parentId) || null
   }
 
   function nomCompletParent(parent: Parent) {
-    return [
-      parent.nom,
-      parent.postnom,
-      parent.prenom,
-    ]
-      .filter(Boolean)
-      .join(" ")
+    return [parent.nom, parent.postnom, parent.prenom].filter(Boolean).join(" ")
   }
 
   function nomCompletEleve(eleve: Eleve) {
-    return [
-      eleve.nom,
-      eleve.postnom,
-      eleve.prenom,
-    ]
-      .filter(Boolean)
-      .join(" ")
+    return [eleve.nom, eleve.postnom, eleve.prenom].filter(Boolean).join(" ")
   }
 
   function nettoyerTexte(texte: string) {
-    return texte
-      .trim()
-      .replace(/\s+/g, " ")
+    return texte.trim().replace(/\s+/g, " ")
   }
 
   function ouvrirAjout() {
@@ -262,7 +237,6 @@ export default function Eleves({
 
   function ouvrirModification(eleve: Eleve) {
     setEditingId(eleve.id)
-
     setForm({
       nom: eleve.nom || "",
       postnom: eleve.postnom || "",
@@ -277,7 +251,6 @@ export default function Eleves({
       matricule: eleve.matricule || "",
       actif: eleve.actif,
     })
-
     setError("")
     setSuccess("")
     setShowForm(true)
@@ -285,74 +258,44 @@ export default function Eleves({
 
   function fermerFormulaire() {
     if (saving) return
-
     setShowForm(false)
     setEditingId(null)
     setForm(formInitial)
     setError("")
   }
 
-  function modifierChamp(
-    champ: keyof FormData,
-    valeur: string | boolean
-  ) {
-    setForm((ancienne) => ({
-      ...ancienne,
-      [champ]: valeur,
-    }))
+  function modifierChamp(champ: keyof FormData, valeur: string | boolean) {
+    setForm((ancienne) => ({ ...ancienne, [champ]: valeur }))
   }
 
   function genererMatricule() {
     const annee = new Date().getFullYear()
-
     const numeros = eleves
       .map((eleve) => {
-        const matricule = eleve.matricule || ""
-
-        const match = matricule.match(
-          new RegExp(`^${annee}-(\\d+)$`)
-        )
-
-        return match
-          ? Number(match[1])
-          : 0
+        const match = (eleve.matricule || "").match(new RegExp(`^${annee}-(\\d+)$`))
+        return match ? Number(match[1]) : 0
       })
       .filter((numero) => numero > 0)
 
-    const prochainNumero =
-      numeros.length > 0
-        ? Math.max(...numeros) + 1
-        : 1
-
-    return `${annee}-${String(prochainNumero).padStart(
-      3,
-      "0"
-    )}`
+    const prochainNumero = numeros.length > 0 ? Math.max(...numeros) + 1 : 1
+    return `${annee}-${String(prochainNumero).padStart(3, "0")}`
   }
 
-  async function matriculeExiste(
-    matricule: string,
-    eleveId?: string | null
-  ) {
+  async function matriculeExiste(matricule: string, eleveId?: string | null) {
     if (!matricule.trim()) return false
-
     let requete = supabase
       .from("eleves")
       .select("id")
       .eq("establishment_id", establishmentId)
       .eq("matricule", matricule.trim())
 
-    if (eleveId) {
-      requete = requete.neq("id", eleveId)
-    }
+    if (eleveId) requete = requete.neq("id", eleveId)
 
     const { data, error } = await requete.maybeSingle()
-
     if (error) {
       console.error(error)
       return false
     }
-
     return !!data
   }
 
@@ -369,32 +312,19 @@ export default function Eleves({
       .ilike("nom", nom.trim())
       .ilike("prenom", prenom.trim())
 
-    if (postnom.trim()) {
-      requete = requete.ilike(
-        "postnom",
-        postnom.trim()
-      )
-    }
-
-    if (eleveId) {
-      requete = requete.neq("id", eleveId)
-    }
+    if (postnom.trim()) requete = requete.ilike("postnom", postnom.trim())
+    if (eleveId) requete = requete.neq("id", eleveId)
 
     const { data, error } = await requete.limit(1)
-
     if (error) {
       console.error(error)
       return false
     }
-
     return !!data && data.length > 0
   }
 
-  async function enregistrerEleve(
-    event: React.FormEvent
-  ) {
+  async function enregistrerEleve(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     setError("")
     setSuccess("")
 
@@ -403,105 +333,50 @@ export default function Eleves({
     const prenom = nettoyerTexte(form.prenom)
     const telephone = nettoyerTexte(form.telephone)
     const adresse = nettoyerTexte(form.adresse)
-    const lieuNaissance = nettoyerTexte(
-      form.lieu_naissance
-    )
+    const lieuNaissance = nettoyerTexte(form.lieu_naissance)
 
     if (!nom) {
       setError("Le nom de l'élève est obligatoire.")
       return
     }
-
     if (!prenom) {
       setError("Le prénom de l'élève est obligatoire.")
       return
     }
-
     if (!form.classe_id) {
       setError("Veuillez sélectionner une classe.")
       return
     }
 
-    const classeSelectionnee = getClasse(
-      form.classe_id
-    )
-
+    const classeSelectionnee = getClasse(form.classe_id)
     if (!classeSelectionnee) {
-      setError(
-        "La classe sélectionnée n'est plus disponible."
-      )
+      setError("La classe sélectionnée n'est plus disponible.")
       return
     }
 
     setSaving(true)
-
     try {
-      /*
-       * 1. Vérification d'un éventuel doublon
-       */
-      const doublon = await doublonEleveExiste(
-        nom,
-        postnom,
-        prenom,
-        editingId
-      )
-
+      const doublon = await doublonEleveExiste(nom, postnom, prenom, editingId)
       if (doublon) {
-        throw new Error(
-          "Un élève portant déjà ce nom et ce prénom existe dans cet établissement."
-        )
+        throw new Error("Un élève portant déjà ce nom et ce prénom existe dans cet établissement.")
       }
 
-      /*
-       * 2. Matricule automatique
-       *
-       * Si l'utilisateur laisse le champ vide,
-       * JM GESTION génère par exemple :
-       *
-       * 2026-001
-       * 2026-002
-       * 2026-003
-       */
-      let matricule = nettoyerTexte(
-        form.matricule
-      )
+      let matricule = nettoyerTexte(form.matricule)
+      if (!matricule) matricule = genererMatricule()
 
-      if (!matricule) {
-        matricule = genererMatricule()
-      }
-
-      /*
-       * 3. Vérification du matricule
-       */
-      const matriculeDuplique =
-        await matriculeExiste(
-          matricule,
-          editingId
-        )
-
+      const matriculeDuplique = await matriculeExiste(matricule, editingId)
       if (matriculeDuplique) {
-        throw new Error(
-          `Le matricule "${matricule}" existe déjà. Veuillez en choisir un autre.`
-        )
+        throw new Error(`Le matricule "${matricule}" existe déjà. Veuillez en choisir un autre.`)
       }
 
-      /*
-       * 4. Données envoyées à Supabase
-       *
-       * IMPORTANT :
-       * uniquement les colonnes confirmées
-       * de la table eleves.
-       */
       const donnees = {
         establishment_id: establishmentId,
         nom,
         postnom: postnom || null,
         prenom,
         sexe: form.sexe || null,
-        date_naissance:
-          form.date_naissance || null,
-        lieu_naissance:
-          lieuNaissance || null,
+        date_naissance: form.date_naissance || null,
+        lieu_naissance: lieuNaissance || null,
         adresse: adresse || null,
         telephone: telephone || null,
         classe_id: form.classe_id || null,
@@ -515,50 +390,34 @@ export default function Eleves({
           .from("eleves")
           .update(donnees)
           .eq("id", editingId)
-          .eq(
-            "establishment_id",
-            establishmentId
-          )
+          .eq("establishment_id", establishmentId)
 
-        if (error) {
-          throw new Error(
-            "Erreur lors de la modification : " +
-              error.message
-          )
-        }
+        if (error) throw new Error("Erreur lors de la modification : " + error.message)
 
-        setSuccess(
-          `Élève "${nom} ${prenom}" modifié avec succès.`
+        await enregistrerActivite(
+          "MODIFICATION",
+          `Élève ${nom} ${prenom} modifié.`,
+          editingId
         )
+        setSuccess(`Élève "${nom} ${prenom}" modifié avec succès.`)
       } else {
-        const { error } = await supabase
-          .from("eleves")
-          .insert(donnees)
+        const { error } = await supabase.from("eleves").insert(donnees)
+        if (error) throw new Error("Erreur lors de l'ajout : " + error.message)
 
-        if (error) {
-          throw new Error(
-            "Erreur lors de l'ajout : " +
-              error.message
-          )
-        }
-
-        setSuccess(
-          `Élève "${nom} ${prenom}" ajouté avec succès. Matricule : ${matricule}`
+        await enregistrerActivite(
+          "CREATION",
+          `Élève ${nom} ${prenom} ajouté. Matricule : ${matricule}`
         )
+        setSuccess(`Élève "${nom} ${prenom}" ajouté avec succès. Matricule : ${matricule}`)
       }
 
-      await chargerDonnees()
-
+      await chargerDonnees(false)
       setForm(formInitial)
       setEditingId(null)
       setShowForm(false)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-
-      setError(
-        err?.message ||
-          "Impossible d'enregistrer cet élève."
-      )
+      setError(err instanceof Error ? err.message : "Impossible d'enregistrer cet élève.")
     } finally {
       setSaving(false)
     }
@@ -566,17 +425,10 @@ export default function Eleves({
 
   async function changerStatut(eleve: Eleve) {
     const nouveauStatut = !eleve.actif
-
-    const action = nouveauStatut
-      ? "réactiver"
-      : "désactiver"
-
+    const action = nouveauStatut ? "réactiver" : "désactiver"
     const confirmation = window.confirm(
-      `Voulez-vous vraiment ${action} l'élève "${nomCompletEleve(
-        eleve
-      )}" ?`
+      `Voulez-vous vraiment ${action} l'élève "${nomCompletEleve(eleve)}" ?`
     )
-
     if (!confirmation) return
 
     setError("")
@@ -586,35 +438,24 @@ export default function Eleves({
     try {
       const { error } = await supabase
         .from("eleves")
-        .update({
-          actif: nouveauStatut,
-        })
+        .update({ actif: nouveauStatut })
         .eq("id", eleve.id)
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
+        .eq("establishment_id", establishmentId)
 
-      if (error) {
-        throw new Error(
-          "Erreur lors du changement de statut : " +
-            error.message
-        )
-      }
+      if (error) throw new Error("Erreur lors du changement de statut : " + error.message)
 
-      setSuccess(
-        nouveauStatut
-          ? "Élève réactivé avec succès."
-          : "Élève désactivé avec succès."
+      await enregistrerActivite(
+        nouveauStatut ? "REACTIVATION" : "DESACTIVATION",
+        `Élève ${nomCompletEleve(eleve)} ${nouveauStatut ? "réactivé" : "désactivé"}.`,
+        eleve.id
       )
 
+      setSuccess(nouveauStatut ? "Élève réactivé avec succès." : "Élève désactivé avec succès.")
       await chargerDonnees()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-
       setError(
-        err?.message ||
-          "Impossible de modifier le statut de l'élève."
+        err instanceof Error ? err.message : "Impossible de modifier le statut de l'élève."
       )
     } finally {
       setActionId(null)
@@ -627,7 +468,6 @@ export default function Eleves({
         eleve
       )}" ?\n\nCette action est différente de la désactivation.`
     )
-
     if (!confirmation) return
 
     setError("")
@@ -639,48 +479,32 @@ export default function Eleves({
         .from("eleves")
         .delete()
         .eq("id", eleve.id)
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
+        .eq("establishment_id", establishmentId)
 
-      if (error) {
-        throw new Error(
-          "Erreur lors de la suppression : " +
-            error.message
-        )
-      }
+      if (error) throw new Error("Erreur lors de la suppression : " + error.message)
 
-      setSuccess(
-        "Élève supprimé définitivement."
+      await enregistrerActivite(
+        "SUPPRESSION",
+        `Élève ${nomCompletEleve(eleve)} supprimé définitivement.`,
+        eleve.id
       )
 
+      setSuccess("Élève supprimé définitivement.")
       await chargerDonnees()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-
-      setError(
-        err?.message ||
-          "Impossible de supprimer cet élève."
-      )
+      setError(err instanceof Error ? err.message : "Impossible de supprimer cet élève.")
     } finally {
       setActionId(null)
     }
   }
 
   const elevesFiltres = useMemo(() => {
-    const texte = search
-      .trim()
-      .toLowerCase()
+    const texte = search.trim().toLowerCase()
 
     return eleves.filter((eleve) => {
-      const parent = getParent(
-        eleve.parent_id
-      )
-
-      const classe = getClasse(
-        eleve.classe_id
-      )
+      const parent = getParent(eleve.parent_id)
+      const classe = getClasse(eleve.classe_id)
 
       const texteEleve = [
         eleve.nom,
@@ -690,9 +514,7 @@ export default function Eleves({
         eleve.telephone,
         eleve.adresse,
         eleve.lieu_naissance,
-        parent
-          ? nomCompletParent(parent)
-          : "",
+        parent ? nomCompletParent(parent) : "",
         parent?.telephone || "",
         classe?.nom || "",
         classe?.niveau || "",
@@ -702,30 +524,20 @@ export default function Eleves({
         .join(" ")
         .toLowerCase()
 
-      const correspondRecherche =
-        !texte ||
-        texteEleve.includes(texte)
-
-      const correspondClasse =
-        !classeFilter ||
-        eleve.classe_id ===
-          classeFilter
-
+      const correspondRecherche = !texte || texteEleve.includes(texte)
+      const correspondClasse = !classeFilter || eleve.classe_id === classeFilter
       const correspondParent =
         !parentFilter ||
         (parentFilter === "avec"
           ? !!eleve.parent_id
           : parentFilter === "sans"
-          ? !eleve.parent_id
-          : eleve.parent_id ===
-            parentFilter)
+            ? !eleve.parent_id
+            : eleve.parent_id === parentFilter)
 
       const correspondStatut =
         statutFilter === "tous" ||
-        (statutFilter === "actifs" &&
-          eleve.actif) ||
-        (statutFilter === "inactifs" &&
-          !eleve.actif)
+        (statutFilter === "actifs" && eleve.actif) ||
+        (statutFilter === "inactifs" && !eleve.actif)
 
       return (
         correspondRecherche &&
@@ -734,67 +546,268 @@ export default function Eleves({
         correspondStatut
       )
     })
-  }, [
-    eleves,
-    classes,
-    parents,
-    search,
-    classeFilter,
-    parentFilter,
-    statutFilter,
-  ])
+  }, [eleves, classes, parents, search, classeFilter, parentFilter, statutFilter])
 
   const statistiques = useMemo(() => {
     const total = eleves.length
+    const actifs = eleves.filter((eleve) => eleve.actif).length
+    const inactifs = total - actifs
+    const avecParent = eleves.filter((eleve) => !!eleve.parent_id).length
+    const sansParent = total - avecParent
+    const avecClasse = eleves.filter((eleve) => !!eleve.classe_id).length
 
-    const actifs = eleves.filter(
-      (eleve) => eleve.actif
-    ).length
-
-    const inactifs =
-      total - actifs
-
-    const avecParent =
-      eleves.filter(
-        (eleve) =>
-          !!eleve.parent_id
-      ).length
-
-    const sansParent =
-      total - avecParent
-
-    const avecClasse =
-      eleves.filter(
-        (eleve) =>
-          !!eleve.classe_id
-      ).length
-
-    return {
-      total,
-      actifs,
-      inactifs,
-      avecParent,
-      sansParent,
-      avecClasse,
-    }
+    return { total, actifs, inactifs, avecParent, sansParent, avecClasse }
   }, [eleves])
 
-  function formatDate(
-    date: string | null
-  ) {
+  function formatDate(date: string | null) {
     if (!date) return "—"
-
     const d = new Date(date)
+    if (Number.isNaN(d.getTime())) return date
+    return d.toLocaleDateString("fr-FR")
+  }
 
-    if (
-      Number.isNaN(d.getTime())
-    ) {
-      return date
+  function telechargerEleves() {
+    if (elevesFiltres.length === 0) {
+      setError("Aucun élève à télécharger. Vérifiez vos filtres.")
+      return
     }
 
-    return d.toLocaleDateString(
-      "fr-FR"
-    )
+    const echapperCSV = (valeur: unknown) => {
+      let texte = String(valeur ?? "")
+      if (/^[=+\-@\t\r]/.test(texte)) texte = "'" + texte
+      return `"${texte.replace(/"/g, '""')}"`
+    }
+
+    const lignes = [
+      [
+        "Nom complet",
+        "Matricule",
+        "Sexe",
+        "Date de naissance",
+        "Classe",
+        "Section",
+        "Parent / Responsable",
+        "Téléphone du parent",
+        "Téléphone de l'élève",
+        "Adresse",
+        "Statut",
+        "Date d'inscription",
+      ],
+      ...elevesFiltres.map((eleve) => {
+        const classe = getClasse(eleve.classe_id)
+        const parent = getParent(eleve.parent_id)
+
+        return [
+          nomCompletEleve(eleve),
+          eleve.matricule || "",
+          eleve.sexe === "M" ? "Masculin" : eleve.sexe === "F" ? "Féminin" : "",
+          formatDate(eleve.date_naissance),
+          classe?.nom || "",
+          classe?.section || "",
+          parent ? nomCompletParent(parent) : "Aucun parent",
+          parent?.telephone || "",
+          eleve.telephone || "",
+          eleve.adresse || "",
+          eleve.actif ? "Actif" : "Inactif",
+          formatDate(eleve.created_at),
+        ]
+      }),
+    ]
+
+    const contenu =
+      "\uFEFF" +
+      lignes.map((ligne) => ligne.map(echapperCSV).join(";")).join("\r\n")
+
+    const fichier = new Blob([contenu], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(fichier)
+    const lien = document.createElement("a")
+    lien.href = url
+    lien.download = `JM_SCHOOL_Eleves_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(lien)
+    lien.click()
+    document.body.removeChild(lien)
+    URL.revokeObjectURL(url)
+
+    setSuccess(`${elevesFiltres.length} élève(s) exporté(s) avec succès.`)
+    setError("")
+  }
+
+  function imprimerEleves() {
+    if (elevesFiltres.length === 0) {
+      setError("Aucun élève à imprimer. Vérifiez vos filtres.")
+      return
+    }
+
+    const echapperHTML = (valeur: unknown) =>
+      String(valeur ?? "").replace(/[&<>"']/g, (caractere) => {
+        const caracteres: Record<string, string> = {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }
+        return caracteres[caractere]
+      })
+
+    const lignes = elevesFiltres
+      .map((eleve) => {
+        const classe = getClasse(eleve.classe_id)
+        const parent = getParent(eleve.parent_id)
+
+        return `
+          <tr>
+            <td>${echapperHTML(nomCompletEleve(eleve))}</td>
+            <td>${echapperHTML(eleve.matricule || "—")}</td>
+            <td>${echapperHTML(
+              eleve.sexe === "M"
+                ? "Masculin"
+                : eleve.sexe === "F"
+                  ? "Féminin"
+                  : "—"
+            )}</td>
+            <td>${echapperHTML(formatDate(eleve.date_naissance))}</td>
+            <td>${echapperHTML(classe?.nom || "—")}</td>
+            <td>${echapperHTML(parent ? nomCompletParent(parent) : "Aucun parent")}</td>
+            <td>${echapperHTML(parent?.telephone || eleve.telephone || "—")}</td>
+            <td><span class="${eleve.actif ? "actif" : "inactif"}">${
+              eleve.actif ? "Actif" : "Inactif"
+            }</span></td>
+          </tr>
+        `
+      })
+      .join("")
+
+    const fenetre = window.open("", "_blank")
+    if (!fenetre) {
+      setError(
+        "La fenêtre d'impression a été bloquée. Autorisez les fenêtres pop-up puis réessayez."
+      )
+      return
+    }
+
+    fenetre.document.open()
+    fenetre.document.write(`
+      <!DOCTYPE html>
+      <html lang="fr">
+      <head>
+        <meta charset="UTF-8">
+        <title>JM SCHOOL - Liste des élèves</title>
+        <style>
+          @page { size: A4 landscape; margin: 12mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: Arial, Helvetica, sans-serif;
+            color: #222;
+            margin: 0;
+            font-size: 10px;
+          }
+          header {
+            border-bottom: 3px solid #8F1D1D;
+            padding: 0 0 12px;
+            margin-bottom: 18px;
+            width: 100%;
+            text-align: center;
+          }
+          header h1 {
+            color: #8F1D1D;
+            margin: 0 0 7px;
+            font-size: 23px;
+            text-align: center;
+            font-weight: 800;
+            letter-spacing: 1px;
+          }
+          header h2 {
+            margin: 0 0 7px;
+            font-size: 17px;
+            text-align: center;
+            font-weight: 700;
+          }
+          .sous-titre {
+            color: #555;
+            font-size: 11px;
+            text-align: center;
+          }
+          .infos {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 15px 0;
+            font-size: 10px;
+          }
+          table { width: 100%; border-collapse: collapse; }
+          th {
+            background: #8F1D1D;
+            color: white;
+            padding: 9px 6px;
+            text-align: left;
+            font-size: 9px;
+          }
+          td {
+            border: 1px solid #ddd;
+            padding: 7px 6px;
+            vertical-align: middle;
+          }
+          tbody tr:nth-child(even) { background: #f8eeee; }
+          .actif { color: #166534; font-weight: bold; }
+          .inactif { color: #777; font-weight: bold; }
+          footer {
+            margin-top: 20px;
+            border-top: 1px solid #ddd;
+            padding-top: 8px;
+            display: flex;
+            justify-content: space-between;
+            color: #666;
+            font-size: 9px;
+          }
+          @media screen { body { padding: 20px; } }
+        </style>
+      </head>
+      <body>
+        <header>
+          <h1>JM SCHOOL</h1>
+          <h2>LISTE DES ÉLÈVES</h2>
+          <div class="sous-titre">Gestion scolaire - Registre des élèves</div>
+        </header>
+        <div class="infos">
+          <span><strong>Effectif affiché :</strong> ${elevesFiltres.length} élève(s)</span>
+          <span><strong>Établissement :</strong> ${echapperHTML(establishmentId)}</span>
+          <span><strong>Date d'impression :</strong> ${echapperHTML(
+            new Date().toLocaleDateString("fr-FR")
+          )}</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Élève</th>
+              <th>Matricule</th>
+              <th>Sexe</th>
+              <th>Date naissance</th>
+              <th>Classe</th>
+              <th>Parent / Responsable</th>
+              <th>Téléphone</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>${lignes}</tbody>
+        </table>
+        <footer>
+          <span>JM SCHOOL - Gestion des élèves</span>
+          <span>Document généré le ${echapperHTML(
+            new Date().toLocaleString("fr-FR")
+          )}</span>
+        </footer>
+        <script>
+          window.onload = function () {
+            window.focus();
+            window.print();
+          };
+        </script>
+      </body>
+      </html>
+    `)
+    fenetre.document.close()
+    setError("")
   }
 
   return (
@@ -803,100 +816,142 @@ export default function Eleves({
         minHeight: "100vh",
         background: "#f5f7fb",
         padding: "24px",
-        fontFamily:
-          "Arial, Helvetica, sans-serif",
+        fontFamily: "Arial, Helvetica, sans-serif",
       }}
     >
-      <div
-        style={{
-          maxWidth: "1500px",
-          margin: "0 auto",
-        }}
-      >
-        {/* =========================
-            EN-TÊTE
-        ========================== */}
+      <div style={{ maxWidth: "1500px", margin: "0 auto" }}>
+        {/* EN-TÊTE */}
         <div
           style={{
             display: "flex",
-            justifyContent:
-              "space-between",
+            flexDirection: "column",
+            justifyContent: "center",
             alignItems: "center",
             gap: "16px",
-            marginBottom: "24px",
-            flexWrap: "wrap",
+            marginBottom: "28px",
+            textAlign: "center",
+            width: "100%",
           }}
         >
-          <div>
+          <div style={{ width: "100%", textAlign: "center" }}>
             <button
               onClick={onBack}
               style={{
                 border: "none",
-                background:
-                  "transparent",
+                background: "transparent",
                 cursor: "pointer",
-                fontSize: "15px",
-                marginBottom: "8px",
-                padding: 0,
+                fontSize: "14px",
+                fontWeight: 700,
+                marginBottom: "10px",
+                padding: "7px 12px",
+                borderRadius: "8px",
+                color: "#8F1D1D",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
               ← Retour
             </button>
-
-            <h1
-              style={{
-                margin: 0,
-                fontSize: "30px",
-                color: "#111827",
-              }}
-            >
+            <h1 style={{ margin: 0, fontSize: "30px", lineHeight: 1.2, color: "#8F1D1D", textAlign: "center" }}>
               🎓 Élèves
             </h1>
-
-            <p
-              style={{
-                margin:
-                  "6px 0 0",
-                color: "#6b7280",
-              }}
-            >
-              Gestion des élèves,
-              classes et parents
+            <p style={{ margin: "8px 0 0", color: "#6b7280", textAlign: "center" }}>
+              Gestion des élèves, classes et parents
             </p>
           </div>
 
-          <button
-            onClick={ouvrirAjout}
+          <div
             style={{
-              border: "none",
-              background:
-                "#2563eb",
-              color: "white",
-              padding:
-                "12px 18px",
-              borderRadius: "10px",
-              cursor: "pointer",
-              fontWeight: 700,
-              fontSize: "15px",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: "12px",
+              flexWrap: "wrap",
+              width: "100%",
             }}
           >
-            + Ajouter un élève
-          </button>
+            <button
+              onClick={telechargerEleves}
+              disabled={loading || elevesFiltres.length === 0}
+              style={{
+                border: "1.5px solid #8F1D1D",
+                background: "#FFFFFF",
+                color: "#8F1D1D",
+                minHeight: "46px",
+                minWidth: "180px",
+                padding: "11px 18px",
+                borderRadius: "12px",
+                cursor: loading || elevesFiltres.length === 0 ? "not-allowed" : "pointer",
+                fontWeight: 700,
+                fontSize: "14px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                boxShadow: "0 2px 6px rgba(143, 29, 29, 0.08)",
+                opacity: loading || elevesFiltres.length === 0 ? 0.5 : 1,
+              }}
+            >
+              📥 Télécharger Excel
+            </button>
+            <button
+              onClick={imprimerEleves}
+              disabled={loading || elevesFiltres.length === 0}
+              style={{
+                border: "1.5px solid #333333",
+                background: "#333333",
+                color: "#FFFFFF",
+                minHeight: "46px",
+                minWidth: "150px",
+                padding: "11px 18px",
+                borderRadius: "12px",
+                cursor: loading || elevesFiltres.length === 0 ? "not-allowed" : "pointer",
+                fontWeight: 700,
+                fontSize: "14px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                boxShadow: "0 2px 6px rgba(0, 0, 0, 0.10)",
+                opacity: loading || elevesFiltres.length === 0 ? 0.5 : 1,
+              }}
+            >
+              🖨️ Imprimer
+            </button>
+            <button
+              onClick={ouvrirAjout}
+              style={{
+                border: "1.5px solid #8F1D1D",
+                background: "#8F1D1D",
+                color: "#FFFFFF",
+                minHeight: "46px",
+                minWidth: "190px",
+                padding: "11px 20px",
+                borderRadius: "12px",
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: "14px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                boxShadow: "0 3px 8px rgba(143, 29, 29, 0.18)",
+              }}
+            >
+              + Ajouter un élève
+            </button>
+          </div>
         </div>
 
-        {/* =========================
-            MESSAGES
-        ========================== */}
+        {/* MESSAGES */}
         {error && (
           <div
             style={{
-              background:
-                "#fee2e2",
+              background: "#fee2e2",
               color: "#991b1b",
-              border:
-                "1px solid #fecaca",
-              padding:
-                "12px 15px",
+              border: "1px solid #fecaca",
+              padding: "12px 15px",
               borderRadius: "10px",
               marginBottom: "15px",
             }}
@@ -904,17 +959,13 @@ export default function Eleves({
             ⚠️ {error}
           </div>
         )}
-
         {success && (
           <div
             style={{
-              background:
-                "#dcfce7",
+              background: "#dcfce7",
               color: "#166534",
-              border:
-                "1px solid #bbf7d0",
-              padding:
-                "12px 15px",
+              border: "1px solid #bbf7d0",
+              padding: "12px 15px",
               borderRadius: "10px",
               marginBottom: "15px",
             }}
@@ -923,491 +974,204 @@ export default function Eleves({
           </div>
         )}
 
-        {/* =========================
-            STATISTIQUES
-        ========================== */}
+        {/* STATISTIQUES */}
         <div
           style={{
             display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(180px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
             gap: "15px",
-            marginBottom:
-              "20px",
+            marginBottom: "20px",
           }}
         >
-          <StatCard
-            icon="🎓"
-            value={
-              statistiques.total
-            }
-            label="Élèves totaux"
-          />
-
-          <StatCard
-            icon="✅"
-            value={
-              statistiques.actifs
-            }
-            label="Élèves actifs"
-          />
-
-          <StatCard
-            icon="⏸️"
-            value={
-              statistiques.inactifs
-            }
-            label="Élèves inactifs"
-          />
-
-          <StatCard
-            icon="👨‍👩‍👧"
-            value={
-              statistiques.avecParent
-            }
-            label="Avec parent"
-          />
-
-          <StatCard
-            icon="🏫"
-            value={
-              statistiques.avecClasse
-            }
-            label="Avec classe"
-          />
+          <StatCard icon="🎓" value={statistiques.total} label="Élèves totaux" />
+          <StatCard icon="✅" value={statistiques.actifs} label="Élèves actifs" />
+          <StatCard icon="⏸️" value={statistiques.inactifs} label="Élèves inactifs" />
+          <StatCard icon="👨‍👩‍👧" value={statistiques.avecParent} label="Avec parent" />
+          <StatCard icon="🏫" value={statistiques.avecClasse} label="Avec classe" />
         </div>
 
-        {/* =========================
-            RECHERCHE / FILTRES
-        ========================== */}
+        {/* RECHERCHE / FILTRES */}
         <div
           style={{
-            background:
-              "white",
-            borderRadius:
-              "14px",
+            background: "white",
+            borderRadius: "14px",
             padding: "18px",
-            marginBottom:
-              "20px",
-            boxShadow:
-              "0 2px 10px rgba(0,0,0,0.05)",
+            marginBottom: "20px",
+            boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
           }}
         >
           <div
             style={{
               display: "grid",
-              gridTemplateColumns:
-                "minmax(220px, 1fr) 220px 220px 180px",
+              gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
               gap: "12px",
             }}
           >
             <input
               value={search}
-              onChange={(e) =>
-                setSearch(
-                  e.target.value
-                )
-              }
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="🔎 Rechercher nom, matricule, parent..."
-              style={
-                inputStyle
-              }
+              style={inputStyle}
             />
-
             <select
-              value={
-                classeFilter
-              }
-              onChange={(e) =>
-                setClasseFilter(
-                  e.target.value
-                )
-              }
-              style={
-                inputStyle
-              }
+              value={classeFilter}
+              onChange={(e) => setClasseFilter(e.target.value)}
+              style={inputStyle}
             >
-              <option value="">
-                Toutes les classes
-              </option>
-
-              {classes.map(
-                (classe) => (
-                  <option
-                    key={
-                      classe.id
-                    }
-                    value={
-                      classe.id
-                    }
-                  >
-                    {classe.nom}
-                  </option>
-                )
-              )}
+              <option value="">Toutes les classes</option>
+              {classes.map((classe) => (
+                <option key={classe.id} value={classe.id}>
+                  {classe.nom}
+                </option>
+              ))}
             </select>
-
             <select
-              value={
-                parentFilter
-              }
-              onChange={(e) =>
-                setParentFilter(
-                  e.target.value
-                )
-              }
-              style={
-                inputStyle
-              }
+              value={parentFilter}
+              onChange={(e) => setParentFilter(e.target.value)}
+              style={inputStyle}
             >
-              <option value="">
-                Tous les parents
-              </option>
-
-              <option value="avec">
-                Avec parent
-              </option>
-
-              <option value="sans">
-                Sans parent
-              </option>
-
-              {parents.map(
-                (parent) => (
-                  <option
-                    key={
-                      parent.id
-                    }
-                    value={
-                      parent.id
-                    }
-                  >
-                    {nomCompletParent(
-                      parent
-                    )}
-                  </option>
-                )
-              )}
+              <option value="">Tous les parents</option>
+              <option value="avec">Avec parent</option>
+              <option value="sans">Sans parent</option>
+              {parents.map((parent) => (
+                <option key={parent.id} value={parent.id}>
+                  {nomCompletParent(parent)}
+                </option>
+              ))}
             </select>
-
             <select
-              value={
-                statutFilter
-              }
-              onChange={(e) =>
-                setStatutFilter(
-                  e.target.value
-                )
-              }
-              style={
-                inputStyle
-              }
+              value={statutFilter}
+              onChange={(e) => setStatutFilter(e.target.value)}
+              style={inputStyle}
             >
-              <option value="actifs">
-                Actifs
-              </option>
-
-              <option value="inactifs">
-                Inactifs
-              </option>
-
-              <option value="tous">
-                Tous
-              </option>
+              <option value="actifs">Actifs</option>
+              <option value="inactifs">Inactifs</option>
+              <option value="tous">Tous</option>
             </select>
           </div>
         </div>
 
-        {/* =========================
-            FORMULAIRE
-        ========================== */}
+        {/* FORMULAIRE */}
         {showForm && (
           <div
             style={{
-              background:
-                "white",
-              borderRadius:
-                "14px",
+              background: "white",
+              borderRadius: "14px",
               padding: "22px",
-              marginBottom:
-                "20px",
-              boxShadow:
-                "0 2px 10px rgba(0,0,0,0.05)",
+              marginBottom: "20px",
+              boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
             }}
           >
             <div
               style={{
                 display: "flex",
-                justifyContent:
-                  "space-between",
-                alignItems:
-                  "center",
-                marginBottom:
-                  "20px",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "20px",
                 gap: "10px",
               }}
             >
               <div>
-                <h2
-                  style={{
-                    margin: 0,
-                    color:
-                      "#111827",
-                  }}
-                >
-                  {editingId
-                    ? "✏️ Modifier l'élève"
-                    : "➕ Ajouter un élève"}
+                <h2 style={{ margin: 0, color: "#111827" }}>
+                  {editingId ? "✏️ Modifier l'élève" : "➕ Ajouter un élève"}
                 </h2>
-
-                <p
-                  style={{
-                    margin:
-                      "5px 0 0",
-                    color:
-                      "#6b7280",
-                    fontSize:
-                      "13px",
-                  }}
-                >
-                  Les champs avec *
-                  sont obligatoires.
+                <p style={{ margin: "5px 0 0", color: "#6b7280", fontSize: "13px" }}>
+                  Les champs avec * sont obligatoires.
                 </p>
               </div>
-
               <button
-                onClick={
-                  fermerFormulaire
-                }
-                disabled={
-                  saving
-                }
+                onClick={fermerFormulaire}
+                disabled={saving}
                 style={{
-                  border:
-                    "none",
-                  background:
-                    "#f3f4f6",
-                  padding:
-                    "8px 12px",
-                  borderRadius:
-                    "8px",
-                  cursor:
-                    "pointer",
+                  border: "none",
+                  background: "#f3f4f6",
+                  padding: "8px 12px",
+                  borderRadius: "8px",
+                  cursor: "pointer",
                 }}
               >
                 ✕ Fermer
               </button>
             </div>
 
-            <form
-              onSubmit={
-                enregistrerEleve
-              }
-            >
+            <form onSubmit={enregistrerEleve}>
               <div
                 style={{
-                  display:
-                    "grid",
-                  gridTemplateColumns:
-                    "repeat(auto-fit, minmax(220px, 1fr))",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
                   gap: "15px",
                 }}
               >
                 <Field
                   label="Nom *"
-                  value={
-                    form.nom
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "nom",
-                      value
-                    )
-                  }
+                  value={form.nom}
+                  onChange={(value) => modifierChamp("nom", value)}
                   placeholder="Ex. MWEMA"
                 />
-
                 <Field
                   label="Postnom"
-                  value={
-                    form.postnom
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "postnom",
-                      value
-                    )
-                  }
+                  value={form.postnom}
+                  onChange={(value) => modifierChamp("postnom", value)}
                   placeholder="Ex. MWAMBA"
                 />
-
                 <Field
                   label="Prénom *"
-                  value={
-                    form.prenom
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "prenom",
-                      value
-                    )
-                  }
+                  value={form.prenom}
+                  onChange={(value) => modifierChamp("prenom", value)}
                   placeholder="Ex. JOHN"
                 />
-
                 <div>
-                  <label
-                    style={
-                      labelStyle
-                    }
-                  >
-                    Sexe
-                  </label>
-
+                  <label style={labelStyle}>Sexe</label>
                   <select
-                    value={
-                      form.sexe
-                    }
-                    onChange={(e) =>
-                      modifierChamp(
-                        "sexe",
-                        e.target
-                          .value
-                      )
-                    }
-                    style={
-                      inputStyle
-                    }
+                    value={form.sexe}
+                    onChange={(e) => modifierChamp("sexe", e.target.value)}
+                    style={inputStyle}
                   >
-                    <option value="">
-                      Sélectionner
-                    </option>
-
-                    <option value="M">
-                      Masculin
-                    </option>
-
-                    <option value="F">
-                      Féminin
-                    </option>
+                    <option value="">Sélectionner</option>
+                    <option value="M">Masculin</option>
+                    <option value="F">Féminin</option>
                   </select>
                 </div>
-
                 <Field
                   label="Date de naissance"
                   type="date"
-                  value={
-                    form.date_naissance
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "date_naissance",
-                      value
-                    )
-                  }
+                  value={form.date_naissance}
+                  onChange={(value) => modifierChamp("date_naissance", value)}
                 />
-
                 <Field
                   label="Lieu de naissance"
-                  value={
-                    form.lieu_naissance
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "lieu_naissance",
-                      value
-                    )
-                  }
+                  value={form.lieu_naissance}
+                  onChange={(value) => modifierChamp("lieu_naissance", value)}
                   placeholder="Ex. Likasi"
                 />
-
                 <Field
                   label="Téléphone"
-                  value={
-                    form.telephone
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "telephone",
-                      value
-                    )
-                  }
+                  value={form.telephone}
+                  onChange={(value) => modifierChamp("telephone", value)}
                   placeholder="+243..."
                 />
 
-                {/* MATRICULE */}
                 <div>
-                  <label
-                    style={
-                      labelStyle
-                    }
-                  >
-                    Matricule
-                  </label>
-
-                  <div
-                    style={{
-                      display:
-                        "flex",
-                      gap: "8px",
-                    }}
-                  >
+                  <label style={labelStyle}>Matricule</label>
+                  <div style={{ display: "flex", gap: "8px" }}>
                     <input
                       type="text"
-                      value={
-                        form.matricule
-                      }
-                      onChange={(
-                        e
-                      ) =>
-                        modifierChamp(
-                          "matricule",
-                          e.target
-                            .value
-                        )
-                      }
+                      value={form.matricule}
+                      onChange={(e) => modifierChamp("matricule", e.target.value)}
                       placeholder="Auto : 2026-001"
-                      style={{
-                        ...inputStyle,
-                        flex: 1,
-                      }}
+                      style={{ ...inputStyle, flex: 1 }}
                     />
-
                     <button
                       type="button"
-                      onClick={() =>
-                        modifierChamp(
-                          "matricule",
-                          genererMatricule()
-                        )
-                      }
+                      onClick={() => modifierChamp("matricule", genererMatricule())}
                       style={{
-                        border:
-                          "1px solid #dbeafe",
-                        background:
-                          "#eff6ff",
-                        color:
-                          "#1d4ed8",
-                        padding:
-                          "0 12px",
-                        borderRadius:
-                          "9px",
-                        cursor:
-                          "pointer",
-                        fontWeight:
-                          600,
+                        border: "1px solid #e5bfc0",
+                        background: "#F4E2E2",
+                        color: "#8F1D1D",
+                        padding: "0 12px",
+                        borderRadius: "9px",
+                        cursor: "pointer",
+                        fontWeight: 600,
                       }}
                     >
                       Auto
@@ -1415,189 +1179,66 @@ export default function Eleves({
                   </div>
                 </div>
 
-                {/* CLASSE */}
                 <div>
-                  <label
-                    style={
-                      labelStyle
-                    }
-                  >
-                    Classe *
-                  </label>
-
+                  <label style={labelStyle}>Classe *</label>
                   <select
-                    value={
-                      form.classe_id
-                    }
-                    onChange={(e) =>
-                      modifierChamp(
-                        "classe_id",
-                        e.target
-                          .value
-                      )
-                    }
-                    style={
-                      inputStyle
-                    }
+                    value={form.classe_id}
+                    onChange={(e) => modifierChamp("classe_id", e.target.value)}
+                    style={inputStyle}
                     required
                   >
-                    <option value="">
-                      Sélectionner une classe
-                    </option>
-
+                    <option value="">Sélectionner une classe</option>
                     {classes
-                      .filter(
-                        (
-                          classe
-                        ) =>
-                          classe.actif
-                      )
-                      .map(
-                        (
-                          classe
-                        ) => (
-                          <option
-                            key={
-                              classe.id
-                            }
-                            value={
-                              classe.id
-                            }
-                          >
-                            {classe.nom}
-                            {classe.section
-                              ? ` — ${classe.section}`
-                              : ""}
-                          </option>
-                        )
-                      )}
+                      .filter((classe) => classe.actif)
+                      .map((classe) => (
+                        <option key={classe.id} value={classe.id}>
+                          {classe.nom}{classe.section ? ` — ${classe.section}` : ""}
+                        </option>
+                      ))}
                   </select>
-
-                  {classes.filter(
-                    (
-                      classe
-                    ) =>
-                      classe.actif
-                  ).length === 0 && (
-                    <small
-                      style={{
-                        display:
-                          "block",
-                        marginTop:
-                          "5px",
-                        color:
-                          "#b45309",
-                      }}
-                    >
-                      ⚠️ Aucune classe
-                      active disponible.
+                  {classes.filter((classe) => classe.actif).length === 0 && (
+                    <small style={{ display: "block", marginTop: "5px", color: "#b45309" }}>
+                      ⚠️ Aucune classe active disponible.
                     </small>
                   )}
                 </div>
 
-                {/* PARENT */}
                 <div>
-                  <label
-                    style={
-                      labelStyle
-                    }
-                  >
-                    👨‍👩‍👧 Parent / Responsable
-                  </label>
-
+                  <label style={labelStyle}>👨‍👩‍👧 Parent / Responsable</label>
                   <select
-                    value={
-                      form.parent_id
-                    }
-                    onChange={(e) =>
-                      modifierChamp(
-                        "parent_id",
-                        e.target
-                          .value
-                      )
-                    }
-                    style={
-                      inputStyle
-                    }
+                    value={form.parent_id}
+                    onChange={(e) => modifierChamp("parent_id", e.target.value)}
+                    style={inputStyle}
                   >
-                    <option value="">
-                      Aucun parent
-                    </option>
-
-                    {parents.map(
-                      (
-                        parent
-                      ) => (
-                        <option
-                          key={
-                            parent.id
-                          }
-                          value={
-                            parent.id
-                          }
-                        >
-                          {nomCompletParent(
-                            parent
-                          )}
-                          {parent.telephone
-                            ? ` — ${parent.telephone}`
-                            : ""}
-                        </option>
-                      )
-                    )}
+                    <option value="">Aucun parent</option>
+                    {parents.map((parent) => (
+                      <option key={parent.id} value={parent.id}>
+                        {nomCompletParent(parent)}
+                        {parent.telephone ? ` — ${parent.telephone}` : ""}
+                      </option>
+                    ))}
                   </select>
-
-                  {parents.length ===
-                    0 && (
-                    <small
-                      style={{
-                        display:
-                          "block",
-                        marginTop:
-                          "5px",
-                        color:
-                          "#b45309",
-                      }}
-                    >
-                      ⚠️ Aucun parent
-                      enregistré.
-                      Ajoute d'abord
-                      un parent dans
-                      le module
-                      Parents.
+                  {parents.length === 0 && (
+                    <small style={{ display: "block", marginTop: "5px", color: "#b45309" }}>
+                      ⚠️ Aucun parent enregistré. Ajoute d'abord un parent dans le module Parents.
                     </small>
                   )}
-
                   {form.parent_id && (
                     <div
                       style={{
-                        marginTop:
-                          "8px",
-                        padding:
-                          "9px 11px",
-                        borderRadius:
-                          "8px",
-                        background:
-                          "#eff6ff",
-                        color:
-                          "#1d4ed8",
-                        fontSize:
-                          "13px",
+                        marginTop: "8px",
+                        padding: "9px 11px",
+                        borderRadius: "8px",
+                        background: "#F4E2E2",
+                        color: "#8F1D1D",
+                        fontSize: "13px",
                       }}
                     >
                       👨‍👩‍👧 Parent sélectionné :{" "}
                       <strong>
                         {(() => {
-                          const parent =
-                            getParent(
-                              form.parent_id
-                            )
-
-                          return parent
-                            ? nomCompletParent(
-                                parent
-                              )
-                            : "—"
+                          const parent = getParent(form.parent_id)
+                          return parent ? nomCompletParent(parent) : "—"
                         })()}
                       </strong>
                     </div>
@@ -1606,283 +1247,129 @@ export default function Eleves({
 
                 <Field
                   label="Adresse"
-                  value={
-                    form.adresse
-                  }
-                  onChange={(
-                    value
-                  ) =>
-                    modifierChamp(
-                      "adresse",
-                      value
-                    )
-                  }
+                  value={form.adresse}
+                  onChange={(value) => modifierChamp("adresse", value)}
                   placeholder="Ex. Likasi"
                 />
 
-                {/* STATUT */}
                 <div>
-                  <label
-                    style={
-                      labelStyle
-                    }
-                  >
-                    Statut
-                  </label>
-
+                  <label style={labelStyle}>Statut</label>
                   <select
-                    value={
-                      form.actif
-                        ? "actif"
-                        : "inactif"
-                    }
-                    onChange={(e) =>
-                      modifierChamp(
-                        "actif",
-                        e.target
-                          .value ===
-                          "actif"
-                      )
-                    }
-                    style={
-                      inputStyle
-                    }
+                    value={form.actif ? "actif" : "inactif"}
+                    onChange={(e) => modifierChamp("actif", e.target.value === "actif")}
+                    style={inputStyle}
                   >
-                    <option value="actif">
-                      Actif
-                    </option>
-
-                    <option value="inactif">
-                      Inactif
-                    </option>
+                    <option value="actif">Actif</option>
+                    <option value="inactif">Inactif</option>
                   </select>
                 </div>
               </div>
 
               <div
                 style={{
-                  display:
-                    "flex",
-                  justifyContent:
-                    "flex-end",
+                  display: "flex",
+                  justifyContent: "flex-end",
                   gap: "10px",
-                  marginTop:
-                    "22px",
-                  flexWrap:
-                    "wrap",
+                  marginTop: "22px",
+                  flexWrap: "wrap",
                 }}
               >
                 <button
                   type="button"
-                  onClick={
-                    fermerFormulaire
-                  }
-                  disabled={
-                    saving
-                  }
+                  onClick={fermerFormulaire}
+                  disabled={saving}
                   style={{
-                    border:
-                      "1px solid #d1d5db",
-                    background:
-                      "white",
-                    padding:
-                      "11px 17px",
-                    borderRadius:
-                      "9px",
-                    cursor:
-                      "pointer",
+                    border: "1px solid #d1d5db",
+                    background: "white",
+                    padding: "11px 17px",
+                    borderRadius: "9px",
+                    cursor: "pointer",
                   }}
                 >
                   Annuler
                 </button>
-
                 <button
                   type="submit"
-                  disabled={
-                    saving
-                  }
+                  disabled={saving}
                   style={{
-                    border:
-                      "none",
-                    background:
-                      "#2563eb",
-                    color:
-                      "white",
-                    padding:
-                      "11px 18px",
-                    borderRadius:
-                      "9px",
-                    cursor:
-                      saving
-                        ? "not-allowed"
-                        : "pointer",
-                    fontWeight:
-                      700,
-                    opacity:
-                      saving
-                        ? 0.7
-                        : 1,
+                    border: "none",
+                    background: "#8F1D1D",
+                    color: "white",
+                    padding: "11px 18px",
+                    borderRadius: "9px",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    fontWeight: 700,
+                    opacity: saving ? 0.7 : 1,
                   }}
                 >
                   {saving
                     ? "Enregistrement..."
                     : editingId
-                    ? "Enregistrer les modifications"
-                    : "Ajouter l'élève"}
+                      ? "Enregistrer les modifications"
+                      : "Ajouter l'élève"}
                 </button>
               </div>
             </form>
           </div>
         )}
 
-        {/* =========================
-            TABLEAU
-        ========================== */}
+        {/* TABLEAU */}
         <div
           style={{
-            background:
-              "white",
-            borderRadius:
-              "14px",
-            overflow:
-              "hidden",
-            boxShadow:
-              "0 2px 10px rgba(0,0,0,0.05)",
+            background: "white",
+            borderRadius: "14px",
+            overflow: "hidden",
+            boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
           }}
         >
           <div
             style={{
-              padding:
-                "18px",
-              borderBottom:
-                "1px solid #e5e7eb",
-              display:
-                "flex",
-              justifyContent:
-                "space-between",
-              alignItems:
-                "center",
+              padding: "18px",
+              borderBottom: "1px solid #e5e7eb",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
               gap: "10px",
-              flexWrap:
-                "wrap",
+              flexWrap: "wrap",
             }}
           >
             <div>
               <strong>
-                {elevesFiltres.length} élève
-                {elevesFiltres.length !==
-                1
-                  ? "s"
-                  : ""}
+                {elevesFiltres.length} élève{elevesFiltres.length !== 1 ? "s" : ""}
               </strong>
-
-              <span
-                style={{
-                  color:
-                    "#6b7280",
-                  fontSize:
-                    "14px",
-                  marginLeft:
-                    "12px",
-                }}
-              >
-                sur{" "}
-                {
-                  eleves.length
-                }
+              <span style={{ color: "#6b7280", fontSize: "14px", marginLeft: "12px" }}>
+                sur {eleves.length}
               </span>
             </div>
-
-            <span
-              style={{
-                color:
-                  "#6b7280",
-                fontSize:
-                  "14px",
-              }}
-            >
-              Avec parent :{" "}
-              <strong>
-                {
-                  statistiques.avecParent
-                }
-              </strong>
+            <span style={{ color: "#6b7280", fontSize: "14px" }}>
+              Avec parent : <strong>{statistiques.avecParent}</strong>
             </span>
           </div>
 
           {loading ? (
-            <div
-              style={{
-                padding:
-                  "40px",
-                textAlign:
-                  "center",
-                color:
-                  "#6b7280",
-              }}
-            >
+            <div style={{ padding: "40px", textAlign: "center", color: "#6b7280" }}>
               Chargement des élèves...
             </div>
-          ) : elevesFiltres.length ===
-            0 ? (
-            <div
-              style={{
-                padding:
-                  "50px 20px",
-                textAlign:
-                  "center",
-                color:
-                  "#6b7280",
-              }}
-            >
-              <div
-                style={{
-                  fontSize:
-                    "45px",
-                  marginBottom:
-                    "10px",
-                }}
-              >
-                🎓
-              </div>
-
-              <strong>
-                Aucun élève trouvé
-              </strong>
-
-              <p>
-                Ajoute un élève ou
-                modifie les filtres
-                de recherche.
-              </p>
-
-              {(search ||
-                classeFilter ||
-                parentFilter ||
-                statutFilter !==
-                  "actifs") && (
+          ) : elevesFiltres.length === 0 ? (
+            <div style={{ padding: "50px 20px", textAlign: "center", color: "#6b7280" }}>
+              <div style={{ fontSize: "45px", marginBottom: "10px" }}>🎓</div>
+              <strong>Aucun élève trouvé</strong>
+              <p>Ajoute un élève ou modifie les filtres de recherche.</p>
+              {(search || classeFilter || parentFilter || statutFilter !== "actifs") && (
                 <button
                   onClick={() => {
                     setSearch("")
                     setClasseFilter("")
                     setParentFilter("")
-                    setStatutFilter(
-                      "actifs"
-                    )
+                    setStatutFilter("actifs")
                   }}
                   style={{
-                    border:
-                      "none",
-                    background:
-                      "#2563eb",
-                    color:
-                      "white",
-                    padding:
-                      "9px 14px",
-                    borderRadius:
-                      "8px",
-                    cursor:
-                      "pointer",
+                    border: "none",
+                    background: "#8F1D1D",
+                    color: "white",
+                    padding: "9px 14px",
+                    borderRadius: "8px",
+                    cursor: "pointer",
                   }}
                 >
                   Réinitialiser les filtres
@@ -1890,408 +1377,178 @@ export default function Eleves({
               )}
             </div>
           ) : (
-            <div
-              style={{
-                overflowX:
-                  "auto",
-              }}
-            >
+            <div style={{ overflowX: "auto" }}>
               <table
                 style={{
-                  width:
-                    "100%",
-                  borderCollapse:
-                    "collapse",
-                  minWidth:
-                    "1200px",
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  minWidth: "1200px",
                 }}
               >
                 <thead>
-                  <tr
-                    style={{
-                      background:
-                        "#f9fafb",
-                    }}
-                  >
-                    <Th>
-                      Élève
-                    </Th>
-
-                    <Th>
-                      Matricule
-                    </Th>
-
-                    <Th>
-                      Sexe
-                    </Th>
-
-                    <Th>
-                      Date naissance
-                    </Th>
-
-                    <Th>
-                      Classe
-                    </Th>
-
-                    <Th>
-                      Parent
-                    </Th>
-
-                    <Th>
-                      Téléphone
-                    </Th>
-
-                    <Th>
-                      Statut
-                    </Th>
-
-                    <Th>
-                      Ajouté le
-                    </Th>
-
-                    <Th>
-                      Actions
-                    </Th>
+                  <tr style={{ background: "#f9fafb" }}>
+                    <Th>Élève</Th>
+                    <Th>Matricule</Th>
+                    <Th>Sexe</Th>
+                    <Th>Date naissance</Th>
+                    <Th>Classe</Th>
+                    <Th>Parent</Th>
+                    <Th>Téléphone</Th>
+                    <Th>Statut</Th>
+                    <Th>Ajouté le</Th>
+                    <Th>Actions</Th>
                   </tr>
                 </thead>
-
                 <tbody>
-                  {elevesFiltres.map(
-                    (eleve) => {
-                      const classe =
-                        getClasse(
-                          eleve.classe_id
-                        )
+                  {elevesFiltres.map((eleve) => {
+                    const classe = getClasse(eleve.classe_id)
+                    const parent = getParent(eleve.parent_id)
+                    const isAction = actionId === eleve.id
 
-                      const parent =
-                        getParent(
-                          eleve.parent_id
-                        )
-
-                      const isAction =
-                        actionId ===
-                        eleve.id
-
-                      return (
-                        <tr
-                          key={
-                            eleve.id
-                          }
-                          style={{
-                            borderTop:
-                              "1px solid #e5e7eb",
-                            opacity:
-                              eleve.actif
-                                ? 1
-                                : 0.65,
-                          }}
-                        >
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            <strong>
-                              {nomCompletEleve(
-                                eleve
-                              )}
-                            </strong>
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            <span
-                              style={{
-                                fontFamily:
-                                  "monospace",
-                              }}
-                            >
-                              {eleve.matricule ||
-                                "—"}
-                            </span>
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {eleve.sexe ===
-                            "M"
-                              ? "Masculin"
-                              : eleve.sexe ===
-                                "F"
+                    return (
+                      <tr
+                        key={eleve.id}
+                        style={{
+                          borderTop: "1px solid #e5e7eb",
+                          opacity: eleve.actif ? 1 : 0.65,
+                        }}
+                      >
+                        <td style={tdStyle}>
+                          <strong>{nomCompletEleve(eleve)}</strong>
+                        </td>
+                        <td style={tdStyle}>
+                          <span style={{ fontFamily: "monospace" }}>
+                            {eleve.matricule || "—"}
+                          </span>
+                        </td>
+                        <td style={tdStyle}>
+                          {eleve.sexe === "M"
+                            ? "Masculin"
+                            : eleve.sexe === "F"
                               ? "Féminin"
                               : "—"}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {formatDate(
-                              eleve.date_naissance
-                            )}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {classe ? (
-                              <div>
-                                <span
-                                  style={{
-                                    background:
-                                      "#eff6ff",
-                                    color:
-                                      "#1d4ed8",
-                                    padding:
-                                      "5px 9px",
-                                    borderRadius:
-                                      "20px",
-                                    fontSize:
-                                      "13px",
-                                    fontWeight:
-                                      600,
-                                  }}
-                                >
-                                  {
-                                    classe.nom
-                                  }
-                                </span>
-
-                                {classe.section && (
-                                  <div
-                                    style={{
-                                      fontSize:
-                                        "11px",
-                                      color:
-                                        "#6b7280",
-                                      marginTop:
-                                        "4px",
-                                    }}
-                                  >
-                                    {
-                                      classe.section
-                                    }
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {parent ? (
-                              <div>
-                                <strong>
-                                  {nomCompletParent(
-                                    parent
-                                  )}
-                                </strong>
-
-                                {parent.telephone && (
-                                  <div
-                                    style={{
-                                      fontSize:
-                                        "12px",
-                                      color:
-                                        "#6b7280",
-                                      marginTop:
-                                        "3px",
-                                    }}
-                                  >
-                                    📞{" "}
-                                    {
-                                      parent.telephone
-                                    }
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
+                        </td>
+                        <td style={tdStyle}>{formatDate(eleve.date_naissance)}</td>
+                        <td style={tdStyle}>
+                          {classe ? (
+                            <div>
                               <span
                                 style={{
-                                  color:
-                                    "#9ca3af",
+                                  background: "#F4E2E2",
+                                  color: "#8F1D1D",
+                                  padding: "5px 9px",
+                                  borderRadius: "20px",
+                                  fontSize: "13px",
+                                  fontWeight: 600,
                                 }}
                               >
-                                Aucun parent
+                                {classe.nom}
                               </span>
-                            )}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {eleve.telephone ||
-                              "—"}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            <span
-                              style={{
-                                display:
-                                  "inline-block",
-                                background:
-                                  eleve.actif
-                                    ? "#dcfce7"
-                                    : "#f3f4f6",
-                                color:
-                                  eleve.actif
-                                    ? "#166534"
-                                    : "#6b7280",
-                                padding:
-                                  "5px 9px",
-                                borderRadius:
-                                  "20px",
-                                fontSize:
-                                  "12px",
-                                fontWeight:
-                                  700,
-                              }}
-                            >
-                              {eleve.actif
-                                ? "Actif"
-                                : "Inactif"}
-                            </span>
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            {formatDate(
-                              eleve.created_at
-                            )}
-                          </td>
-
-                          <td
-                            style={
-                              tdStyle
-                            }
-                          >
-                            <div
-                              style={{
-                                display:
-                                  "flex",
-                                gap:
-                                  "7px",
-                                flexWrap:
-                                  "wrap",
-                              }}
-                            >
-                              <button
-                                onClick={() =>
-                                  ouvrirModification(
-                                    eleve
-                                  )
-                                }
-                                disabled={
-                                  isAction
-                                }
-                                style={{
-                                  border:
-                                    "1px solid #dbeafe",
-                                  background:
-                                    "#eff6ff",
-                                  color:
-                                    "#1d4ed8",
-                                  padding:
-                                    "7px 10px",
-                                  borderRadius:
-                                    "7px",
-                                  cursor:
-                                    "pointer",
-                                }}
-                              >
-                                ✏️ Modifier
-                              </button>
-
-                              <button
-                                onClick={() =>
-                                  changerStatut(
-                                    eleve
-                                  )
-                                }
-                                disabled={
-                                  isAction
-                                }
-                                style={{
-                                  border:
-                                    eleve.actif
-                                      ? "1px solid #fed7aa"
-                                      : "1px solid #bbf7d0",
-                                  background:
-                                    eleve.actif
-                                      ? "#fff7ed"
-                                      : "#f0fdf4",
-                                  color:
-                                    eleve.actif
-                                      ? "#c2410c"
-                                      : "#15803d",
-                                  padding:
-                                    "7px 10px",
-                                  borderRadius:
-                                    "7px",
-                                  cursor:
-                                    "pointer",
-                                }}
-                              >
-                                {eleve.actif
-                                  ? "⏸️ Désactiver"
-                                  : "▶️ Réactiver"}
-                              </button>
-
-                              <button
-                                onClick={() =>
-                                  supprimerEleve(
-                                    eleve
-                                  )
-                                }
-                                disabled={
-                                  isAction
-                                }
-                                style={{
-                                  border:
-                                    "1px solid #fecaca",
-                                  background:
-                                    "#fef2f2",
-                                  color:
-                                    "#b91c1c",
-                                  padding:
-                                    "7px 10px",
-                                  borderRadius:
-                                    "7px",
-                                  cursor:
-                                    "pointer",
-                                }}
-                              >
-                                🗑️
-                              </button>
+                              {classe.section && (
+                                <div
+                                  style={{
+                                    fontSize: "11px",
+                                    color: "#6b7280",
+                                    marginTop: "4px",
+                                  }}
+                                >
+                                  {classe.section}
+                                </div>
+                              )}
                             </div>
-                          </td>
-                        </tr>
-                      )
-                    }
-                  )}
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td style={tdStyle}>
+                          {parent ? (
+                            <div>
+                              <strong>{nomCompletParent(parent)}</strong>
+                              {parent.telephone && (
+                                <div
+                                  style={{
+                                    fontSize: "12px",
+                                    color: "#6b7280",
+                                    marginTop: "3px",
+                                  }}
+                                >
+                                  📞 {parent.telephone}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ color: "#9ca3af" }}>Aucun parent</span>
+                          )}
+                        </td>
+                        <td style={tdStyle}>{eleve.telephone || "—"}</td>
+                        <td style={tdStyle}>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              background: eleve.actif ? "#dcfce7" : "#f3f4f6",
+                              color: eleve.actif ? "#166534" : "#6b7280",
+                              padding: "5px 9px",
+                              borderRadius: "20px",
+                              fontSize: "12px",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {eleve.actif ? "Actif" : "Inactif"}
+                          </span>
+                        </td>
+                        <td style={tdStyle}>{formatDate(eleve.created_at)}</td>
+                        <td style={tdStyle}>
+                          <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
+                            <button
+                              onClick={() => ouvrirModification(eleve)}
+                              disabled={isAction}
+                              style={{
+                                border: "1px solid #e5bfc0",
+                                background: "#F4E2E2",
+                                color: "#8F1D1D",
+                                padding: "7px 10px",
+                                borderRadius: "7px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              ✏️ Modifier
+                            </button>
+                            <button
+                              onClick={() => void changerStatut(eleve)}
+                              disabled={isAction}
+                              style={{
+                                border: eleve.actif
+                                  ? "1px solid #fed7aa"
+                                  : "1px solid #bbf7d0",
+                                background: eleve.actif ? "#fff7ed" : "#f0fdf4",
+                                color: eleve.actif ? "#c2410c" : "#15803d",
+                                padding: "7px 10px",
+                                borderRadius: "7px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {eleve.actif ? "⏸️ Désactiver" : "▶️ Réactiver"}
+                            </button>
+                            <button
+                              onClick={() => void supprimerEleve(eleve)}
+                              disabled={isAction}
+                              title="Supprimer définitivement"
+                              style={{
+                                border: "1px solid #fecaca",
+                                background: "#fef2f2",
+                                color: "#b91c1c",
+                                padding: "7px 10px",
+                                borderRadius: "7px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -2302,10 +1559,7 @@ export default function Eleves({
   )
 }
 
-/* =========================
-   STAT CARD
-========================= */
-
+/* STAT CARD */
 function StatCard({
   icon,
   value,
@@ -2318,58 +1572,22 @@ function StatCard({
   return (
     <div
       style={{
-        background:
-          "white",
-        borderRadius:
-          "14px",
-        padding:
-          "18px",
-        boxShadow:
-          "0 2px 10px rgba(0,0,0,0.05)",
+        background: "white",
+        borderRadius: "14px",
+        padding: "18px",
+        boxShadow: "0 2px 10px rgba(0,0,0,0.05)",
       }}
     >
-      <div
-        style={{
-          fontSize:
-            "25px",
-          marginBottom:
-            "8px",
-        }}
-      >
-        {icon}
-      </div>
-
-      <div
-        style={{
-          fontSize:
-            "27px",
-          fontWeight:
-            800,
-          color:
-            "#111827",
-        }}
-      >
+      <div style={{ fontSize: "25px", marginBottom: "8px" }}>{icon}</div>
+      <div style={{ fontSize: "27px", fontWeight: 800, color: "#111827" }}>
         {value}
       </div>
-
-      <div
-        style={{
-          color:
-            "#6b7280",
-          marginTop:
-            "3px",
-        }}
-      >
-        {label}
-      </div>
+      <div style={{ color: "#6b7280", marginTop: "3px" }}>{label}</div>
     </div>
   )
 }
 
-/* =========================
-   FIELD
-========================= */
-
+/* FIELD */
 function Field({
   label,
   value,
@@ -2379,63 +1597,34 @@ function Field({
 }: {
   label: string
   value: string
-  onChange: (
-    value: string
-  ) => void
+  onChange: (value: string) => void
   placeholder?: string
   type?: string
 }) {
   return (
     <div>
-      <label
-        style={
-          labelStyle
-        }
-      >
-        {label}
-      </label>
-
+      <label style={labelStyle}>{label}</label>
       <input
         type={type}
         value={value}
-        onChange={(e) =>
-          onChange(
-            e.target.value
-          )
-        }
-        placeholder={
-          placeholder
-        }
-        style={
-          inputStyle
-        }
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        style={inputStyle}
       />
     </div>
   )
 }
 
-/* =========================
-   TABLE HEADER
-========================= */
-
-function Th({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+/* TABLE HEADER */
+function Th({ children }: { children: React.ReactNode }) {
   return (
     <th
       style={{
-        padding:
-          "13px 15px",
-        textAlign:
-          "left",
-        fontSize:
-          "13px",
-        color:
-          "#4b5563",
-        whiteSpace:
-          "nowrap",
+        padding: "13px 15px",
+        textAlign: "left",
+        fontSize: "13px",
+        color: "#4b5563",
+        whiteSpace: "nowrap",
       }}
     >
       {children}
@@ -2443,10 +1632,7 @@ function Th({
   )
 }
 
-/* =========================
-   STYLES
-========================= */
-
+/* STYLES */
 const labelStyle: React.CSSProperties = {
   display: "block",
   marginBottom: "6px",

@@ -1,0 +1,403 @@
+
+/* =====================================================
+   JM GESTION — MISE EN PAGE RESPONSIVE
+   Pages • En-têtes • Navigation • Grilles
+   ===================================================== */
+
+/* Conteneur principal */
+.jm-page {
+  width: 100%;
+  max-width: var(--jm-content-max-width);
+  min-width: 0;
+  margin-inline: auto;
+  padding: var(--jm-space-6);
+  color: var(--jm-text);
+}
+
+/* En-tête de page */
+.jm-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--jm-space-4);
+  min-width: 0;
+  margin-bottom: var(--jm-space-6);
+}
+
+.jm-page-heading {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.jm-page-title {
+  margin: 0;
+  color: var(--jm-black);
+  font-size: clamp(20px, 2.5vw, 30px);
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.jm-page-description {
+  margin: var(--jm-space-2) 0 0;
+  color: var(--jm-text-secondary);
+  font-size: var(--jm-font-size-sm);
+  line-height: 1.6;
+}
+
+/* Actions */
+.jm-page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jm-space-2);
+  min-width: 0;
+}
+
+/* Sections */
+.jm-section {
+  min-width: 0;
+  margin-bottom: var(--jm-space-6);
+}
+
+.jm-section-title {
+  margin: 0 0 var(--jm-space-4);
+  color: var(--jm-black);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Grilles */
+.jm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--jm-space-4);
+  min-width: 0;
+}
+
+.jm-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.jm-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.jm-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.jm-grid > *,
+.jm-grid-2 > *,
+.jm-grid-3 > *,
+.jm-grid-4 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Disposition horizontale */
+.jm-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--jm-space-3);
+  min-width: 0;
+}
+
+.jm-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--jm-space-3);
+  min-width: 0;
+}
+
+/* Barre d'outils */
+.jm-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--jm-space-3);
+  min-width: 0;
+  margin-bottom: var(--jm-space-4);
+}
+
+.jm-search {
+  width: min(100%, 360px);
+  min-width: 0;
+}
+
+/* Onglets */
+.jm-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--jm-space-2);
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--jm-border);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.jm-tab {
+  flex: 0 0 auto;
+  padding: 12px 16px;
+  color: var(--jm-text-secondary);
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.jm-tab:hover {
+  color: var(--jm-primary);
+  background: var(--jm-primary-light);
+}
+
+.jm-tab-active {
+  color: var(--jm-primary);
+  border-bottom-color: var(--jm-primary);
+}
+
+/* Zone de contenu */
+.jm-content {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Menu latéral */
+.jm-sidebar {
+  min-width: 0;
+  color: var(--jm-white);
+  background: var(--jm-sidebar-bg);
+}
+
+.jm-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--jm-space-3);
+  padding: var(--jm-space-5);
+  color: var(--jm-white);
+  background: var(--jm-primary-dark);
+  font-weight: 750;
+}
+
+.jm-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: var(--jm-space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 16px;
+  color: #f4f4f4;
+  text-decoration: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jm-sidebar-link:hover {
+  color: var(--jm-white);
+  background: var(--jm-sidebar-hover);
+}
+
+.jm-sidebar-link-active {
+  color: var(--jm-white);
+  background: var(--jm-primary);
+  border-left-color: #ffffff;
+}
+
+/* Barre supérieure */
+.jm-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--jm-space-3);
+  min-width: 0;
+  padding: var(--jm-space-4) var(--jm-space-6);
+  background: var(--jm-white);
+  border-bottom: 1px solid var(--jm-border);
+}
+
+/* Structure centrale */
+.jm-app-layout {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--jm-text);
+  background: var(--jm-background);
+}
+
+.jm-app-layout__sidebar {
+  flex: 0 0 var(--jm-sidebar-width);
+  width: var(--jm-sidebar-width);
+  min-width: 0;
+  color: var(--jm-sidebar-text);
+  background: var(--jm-sidebar-bg);
+}
+
+.jm-app-layout__main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.jm-app-layout__header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-width: 0;
+  background: var(--jm-header-bg);
+  border-bottom: 1px solid var(--jm-border);
+}
+
+.jm-app-layout__content {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Grands écrans */
+@media (min-width: 1440px) {
+  .jm-page {
+    padding: var(--jm-space-8);
+  }
+}
+
+/* Tablettes */
+@media (max-width: 1024px) {
+  .jm-grid-4,
+  .jm-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .jm-topbar {
+    padding: var(--jm-space-4);
+  }
+
+  .jm-app-layout__sidebar {
+    flex-basis: 220px;
+    width: 220px;
+  }
+}
+
+/* Téléphones et petites tablettes */
+@media (max-width: 768px) {
+  .jm-app-layout {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .jm-app-layout__sidebar {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: 35vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .jm-app-layout__main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .jm-app-layout__header {
+    position: sticky;
+    top: 0;
+  }
+
+  .jm-page {
+    padding: var(--jm-space-3);
+  }
+
+  .jm-page-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--jm-space-3);
+    margin-bottom: var(--jm-space-4);
+  }
+
+  .jm-page-actions {
+    width: 100%;
+  }
+
+  .jm-page-actions > .jm-btn {
+    flex: 1 1 auto;
+  }
+
+  .jm-grid,
+  .jm-grid-2,
+  .jm-grid-3,
+  .jm-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--jm-space-3);
+  }
+
+  .jm-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .jm-search {
+    width: 100%;
+  }
+
+  .jm-topbar {
+    padding: var(--jm-space-3);
+  }
+
+  .jm-section {
+    margin-bottom: var(--jm-space-4);
+  }
+
+  .jm-row-between {
+    align-items: stretch;
+  }
+}
+
+/* Petits téléphones */
+@media (max-width: 380px) {
+  .jm-page {
+    padding: 9px;
+  }
+
+  .jm-topbar {
+    gap: 8px;
+  }
+
+  .jm-page-actions > .jm-btn {
+    width: 100%;
+  }
+}
+
+/* Mode paysage sur téléphone */
+@media (max-height: 500px) and (orientation: landscape) {
+  .jm-app-layout__sidebar {
+    max-height: 30vh;
+  }
+
+  .jm-modal {
+    max-height: 85dvh;
+    overflow-y: auto;
+  }
+}

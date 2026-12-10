@@ -1,0 +1,1457 @@
+
+/* =========================================================
+   JM DIGITAL — GESTION DES DOCUMENTS
+   Design professionnel — Rouge / Noir / Blanc
+   Responsive — Desktop / Tablette / Mobile
+   ========================================================= */
+
+:root {
+  --jm-doc-red: #8F1D1D;
+  --jm-doc-red-dark: #5F0F0F;
+  --jm-doc-red-light: #F4E2E2;
+  --jm-doc-black: #171717;
+  --jm-doc-white: #FFFFFF;
+  --jm-doc-bg: #F7F7F8;
+  --jm-doc-border: #E5E5E5;
+  --jm-doc-muted: #737373;
+  --jm-doc-success: #166534;
+  --jm-doc-success-bg: #DCFCE7;
+  --jm-doc-danger: #991B1B;
+  --jm-doc-danger-bg: #FEE2E2;
+  --jm-doc-radius: 14px;
+  --jm-doc-shadow: 0 5px 20px rgba(0, 0, 0, 0.055);
+}
+
+/* =========================================================
+   CONTENEUR PRINCIPAL
+   ========================================================= */
+
+.jm-doc-app,
+.jm-documents {
+  width: 100%;
+  min-height: 100vh;
+  padding: 24px;
+  color: var(--jm-doc-black);
+  background: var(--jm-doc-bg);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  box-sizing: border-box;
+}
+
+.jm-doc-app *,
+.jm-documents * {
+  box-sizing: border-box;
+}
+
+/* =========================================================
+   BOUTON RETOUR
+   ========================================================= */
+
+.jm-doc-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 10px 17px;
+  margin-bottom: 22px;
+  border: 1px solid var(--jm-doc-border);
+  border-radius: 10px;
+  background: var(--jm-doc-white);
+  color: var(--jm-doc-black);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease, transform 0.2s ease;
+}
+
+.jm-doc-back:hover {
+  color: var(--jm-doc-red);
+  border-color: var(--jm-doc-red);
+  background: var(--jm-doc-red-light);
+  transform: translateX(-2px);
+}
+
+/* =========================================================
+   EN-TÊTE
+   ========================================================= */
+
+.jm-doc-app-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 190px;
+  padding: 30px 34px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  border-radius: 18px;
+  color: var(--jm-doc-white);
+  background: linear-gradient(
+    125deg,
+    var(--jm-doc-red-dark) 0%,
+    var(--jm-doc-red) 65%,
+    #A52A2A 100%
+  );
+  box-shadow: 0 10px 28px rgba(95, 15, 15, 0.17);
+}
+
+.jm-doc-app-header::before {
+  content: "";
+  position: absolute;
+  width: 270px;
+  height: 270px;
+  top: -135px;
+  right: 80px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.jm-doc-app-header::after {
+  content: "";
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  right: -75px;
+  bottom: -120px;
+  border: 28px solid rgba(255, 255, 255, 0.055);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.jm-doc-header-content {
+  position: relative;
+  z-index: 1;
+  max-width: 750px;
+}
+
+.jm-doc-eyebrow {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: #FCE7E7;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+
+.jm-doc-app-header h1 {
+  margin: 0 0 10px;
+  color: var(--jm-doc-white);
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 850;
+  line-height: 1.2;
+}
+
+.jm-doc-app-header p {
+  max-width: 650px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.jm-doc-establishment {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 17px;
+  color: white;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.jm-doc-city {
+  color: rgba(255, 255, 255, 0.75);
+  font-weight: 500;
+}
+
+.jm-doc-mark {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 105px;
+  height: 105px;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.12);
+  color: white;
+  text-align: center;
+  backdrop-filter: blur(5px);
+}
+
+.jm-doc-mark strong {
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+
+.jm-doc-mark small {
+  margin-top: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+
+/* =========================================================
+   ONGLETS
+   ========================================================= */
+
+.jm-doc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  margin-bottom: 22px;
+  border: 1px solid var(--jm-doc-border);
+  border-radius: 13px;
+  background: var(--jm-doc-white);
+  box-shadow: var(--jm-doc-shadow);
+}
+
+.jm-doc-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 11px 19px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #525252;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.jm-doc-tabs button:hover {
+  color: var(--jm-doc-red);
+  background: #FAF1F1;
+}
+
+.jm-doc-tabs button.active {
+  border-color: var(--jm-doc-red);
+  background: var(--jm-doc-red);
+  color: white;
+  box-shadow: 0 3px 9px rgba(143, 29, 29, 0.18);
+}
+
+/* =========================================================
+   PANNEAUX
+   ========================================================= */
+
+.jm-doc-panel {
+  width: 100%;
+  padding: 24px;
+  border: 1px solid var(--jm-doc-border);
+  border-radius: var(--jm-doc-radius);
+  background: var(--jm-doc-white);
+  box-shadow: var(--jm-doc-shadow);
+}
+
+.jm-doc-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 230px;
+  text-align: center;
+}
+
+.jm-doc-loading strong {
+  margin-top: 16px;
+  color: var(--jm-doc-black);
+  font-size: 16px;
+}
+
+.jm-doc-loading p {
+  margin: 8px 0 0;
+  color: var(--jm-doc-muted);
+  font-size: 13px;
+}
+
+/* =========================================================
+   ANIMATION DE CHARGEMENT
+   ========================================================= */
+
+.jm-doc-spinner {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--jm-doc-red-light);
+  border-top-color: var(--jm-doc-red);
+  border-radius: 50%;
+  animation: jm-doc-spin 0.8s linear infinite;
+}
+
+@keyframes jm-doc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================================
+   MESSAGES
+   ========================================================= */
+
+.jm-doc-error,
+.jm-doc-success {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 15px 18px;
+  margin-bottom: 18px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.jm-doc-error {
+  border: 1px solid #FECACA;
+  background: var(--jm-doc-danger-bg);
+  color: var(--jm-doc-danger);
+}
+
+.jm-doc-error strong {
+  font-size: 14px;
+}
+
+.jm-doc-error p {
+  margin: 0;
+}
+
+.jm-doc-success {
+  flex-direction: row;
+  align-items: center;
+  border: 1px solid #BBF7D0;
+  background: var(--jm-doc-success-bg);
+  color: var(--jm-doc-success);
+  font-weight: 700;
+}
+
+.jm-doc-success span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #BBF7D0;
+  font-weight: 900;
+}
+
+/* =========================================================
+   FORMULAIRES
+   ========================================================= */
+
+.jm-doc-app input,
+.jm-doc-app select,
+.jm-doc-app textarea,
+.jm-documents input,
+.jm-documents select,
+.jm-documents textarea {
+  max-width: 100%;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.jm-doc-app input:focus,
+.jm-doc-app select:focus,
+.jm-doc-app textarea:focus,
+.jm-documents input:focus,
+.jm-documents select:focus,
+.jm-documents textarea:focus {
+  border-color: var(--jm-doc-red) !important;
+  box-shadow: 0 0 0 3px rgba(143, 29, 29, 0.12);
+}
+
+.jm-doc-app button:focus-visible,
+.jm-documents button:focus-visible {
+  outline: 3px solid rgba(143, 29, 29, 0.35);
+  outline-offset: 2px;
+}
+
+/* =========================================================
+   BOUTONS DES SOUS-COMPOSANTS
+   ========================================================= */
+
+.jm-doc-app button:not(.jm-doc-back):not(.active),
+.jm-documents button {
+  transition: background 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease, box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.jm-doc-app button:disabled,
+.jm-documents button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* =========================================================
+   APERÇU DOCUMENT
+   ========================================================= */
+
+.jm-doc-app .jm-doc-preview,
+.jm-documents .jm-doc-preview {
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* =========================================================
+   RESPONSIVE — TABLETTES
+   ========================================================= */
+
+@media (max-width: 900px) {
+  .jm-doc-app,
+  .jm-documents {
+    padding: 18px;
+  }
+
+  .jm-doc-app-header {
+    min-height: 165px;
+    padding: 25px;
+  }
+
+  .jm-doc-mark {
+    width: 85px;
+    height: 85px;
+  }
+
+  .jm-doc-mark strong {
+    font-size: 27px;
+  }
+
+  .jm-doc-panel {
+    padding: 19px;
+  }
+}
+
+/* =========================================================
+   RESPONSIVE — MOBILES
+   ========================================================= */
+
+@media (max-width: 600px) {
+  .jm-doc-app,
+  .jm-documents {
+    padding: 12px;
+  }
+
+  .jm-doc-back {
+    min-height: 40px;
+    padding: 9px 13px;
+    margin-bottom: 15px;
+  }
+
+  .jm-doc-app-header {
+    min-height: auto;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 21px 17px;
+    margin-bottom: 17px;
+    border-radius: 14px;
+  }
+
+  .jm-doc-header-content {
+    min-width: 0;
+  }
+
+  .jm-doc-eyebrow {
+    margin-bottom: 9px;
+    font-size: 9px;
+    letter-spacing: 1.2px;
+  }
+
+  .jm-doc-app-header h1 {
+    font-size: 23px;
+  }
+
+  .jm-doc-app-header p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .jm-doc-establishment {
+    font-size: 11px;
+  }
+
+  .jm-doc-mark {
+    width: 60px;
+    height: 60px;
+    flex-shrink: 0;
+    border-radius: 12px;
+  }
+
+  .jm-doc-mark strong {
+    font-size: 21px;
+  }
+
+  .jm-doc-mark small {
+    margin-top: 4px;
+    font-size: 8px;
+    letter-spacing: 2px;
+  }
+
+  .jm-doc-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    padding: 5px;
+    margin-bottom: 15px;
+  }
+
+  .jm-doc-tabs button {
+    min-width: 0;
+    min-height: 48px;
+    gap: 5px;
+    padding: 9px 6px;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .jm-doc-panel {
+    padding: 14px;
+    border-radius: 11px;
+  }
+
+  .jm-doc-error,
+  .jm-doc-success {
+    padding: 12px;
+    font-size: 12px;
+  }
+}
+
+/* =========================================================
+   PETITS ÉCRANS
+   ========================================================= */
+
+@media (max-width: 360px) {
+  .jm-doc-app,
+  .jm-documents {
+    padding: 9px;
+  }
+
+  .jm-doc-app-header {
+    padding: 17px 12px;
+  }
+
+  .jm-doc-app-header h1 {
+    font-size: 20px;
+  }
+
+  .jm-doc-mark {
+    width: 50px;
+    height: 50px;
+  }
+
+  .jm-doc-mark strong {
+    font-size: 18px;
+  }
+
+  .jm-doc-tabs button {
+    font-size: 10px;
+  }
+}
+
+/* =========================================================
+   ACCESSIBILITÉ
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .jm-doc-app *,
+  .jm-documents * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =========================================================
+   IMPRESSION
+   ========================================================= */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .jm-documents,
+  .jm-documents * {
+    visibility: visible !important;
+  }
+
+  .jm-documents {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    min-height: auto;
+    padding: 0;
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+
+  .jm-documents button,
+  .jm-documents input,
+  .jm-documents select,
+  .jm-documents textarea,
+  .jm-documents .no-print {
+    display: none !important;
+  }
+
+  .jm-documents * {
+    box-shadow: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
+/* =========================================================
+   JM DIGITAL — CONFIGURATION DOCUMENTAIRE PREMIUM
+   ========================================================= */
+
+.jm-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  padding: 26px;
+  background: #fff;
+  border: 1px solid #e9e9e9;
+  border-radius: 17px;
+}
+
+/* EN-TÊTE */
+
+.jm-config-heading {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #eee;
+}
+
+.jm-config-heading-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 59px;
+  height: 59px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  background: #F4E2E2;
+  font-size: 27px;
+}
+
+.jm-config-eyebrow {
+  color: #8F1D1D;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 1.4px;
+}
+
+.jm-config-heading h2 {
+  margin: 5px 0;
+  color: #171717;
+  font-size: 25px;
+  font-weight: 850;
+}
+
+.jm-config-heading p,
+.jm-config-section-heading p {
+  margin: 0;
+  color: #777;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* PROGRESSION */
+
+.jm-config-progress-card {
+  padding: 17px;
+  border: 1px solid #eee;
+  border-radius: 12px;
+  background: #FAFAFA;
+}
+
+.jm-config-progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.jm-config-progress-top strong,
+.jm-config-progress-top small {
+  display: block;
+}
+
+.jm-config-progress-top strong {
+  font-size: 13px;
+}
+
+.jm-config-progress-top small,
+.jm-config-progress-note {
+  margin-top: 5px;
+  color: #777;
+  font-size: 11px;
+}
+
+.jm-config-progress-value {
+  color: #8F1D1D;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.jm-config-progress-track {
+  height: 8px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #EAEAEA;
+}
+
+.jm-config-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5F0F0F, #A52A2A);
+  transition: width 0.3s ease;
+}
+
+/* NAVIGATION */
+
+.jm-config-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #eee;
+}
+
+.jm-config-nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid #e8e8e8;
+  border-radius: 9px;
+  background: white;
+  color: #555;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.jm-config-nav-item > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 6px;
+  background: #F2F2F2;
+  font-size: 10px;
+}
+
+.jm-config-nav-item.active {
+  border-color: #8F1D1D;
+  background: #FDF5F5;
+  color: #8F1D1D;
+}
+
+.jm-config-nav-item.active > span {
+  background: #8F1D1D;
+  color: white;
+}
+
+/* SECTIONS */
+
+.jm-config-section {
+  scroll-margin-top: 25px;
+  padding: 23px;
+  border: 1px solid #EBEBEB;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.jm-config-section-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding-bottom: 19px;
+  margin-bottom: 19px;
+  border-bottom: 1px solid #F0F0F0;
+}
+
+.jm-config-section-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #F4E2E2;
+  color: #8F1D1D;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.jm-config-section-heading h3 {
+  margin: 2px 0 5px;
+  color: #202020;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* CHAMPS */
+
+.jm-config-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.jm-config-field-full {
+  grid-column: 1 / -1;
+}
+
+.jm-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: #303030;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.jm-config-label {
+  color: #303030;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.jm-config-required {
+  color: #B42318;
+}
+
+.jm-config-field input {
+  width: 100%;
+  min-height: 45px;
+  padding: 11px 13px;
+  border: 1px solid #DDD;
+  border-radius: 9px;
+  background: #FCFCFC;
+  color: #222;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.jm-config-field input::placeholder {
+  color: #A3A3A3;
+  font-weight: 400;
+}
+
+.jm-config-field input:focus {
+  border-color: #8F1D1D !important;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(143,29,29,.09);
+}
+
+.jm-config-hint {
+  color: #888;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* IMAGES */
+
+.jm-config-image-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.jm-config-image-card {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #E8E8E8;
+  border-radius: 12px;
+  background: #FCFCFC;
+}
+
+.jm-config-image-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 43px;
+  margin-bottom: 12px;
+}
+
+.jm-config-image-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #F4E2E2;
+  font-size: 19px;
+}
+
+.jm-config-image-top strong,
+.jm-config-image-top small {
+  display: block;
+}
+
+.jm-config-image-top strong {
+  font-size: 12px;
+  color: #252525;
+}
+
+.jm-config-image-top small {
+  margin-top: 4px;
+  color: #888;
+  font-size: 10px;
+}
+
+.jm-config-image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 135px;
+  max-height: 160px;
+  margin-bottom: 13px;
+  overflow: hidden;
+  border: 1px dashed #D9D9D9;
+  border-radius: 9px;
+  background: white;
+}
+
+.jm-config-image-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 145px;
+  object-fit: contain;
+}
+
+.jm-config-image-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  color: #999;
+}
+
+.jm-config-image-empty span {
+  font-size: 27px;
+}
+
+.jm-config-image-empty small {
+  font-size: 10px;
+}
+
+/* COULEURS */
+
+.jm-config-color-panel {
+  padding: 20px;
+  margin-top: 20px;
+  border: 1px solid #E9E9E9;
+  border-radius: 12px;
+  background: #FAFAFA;
+}
+
+.jm-config-color-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 19px;
+}
+
+.jm-config-color-heading strong,
+.jm-config-color-heading small {
+  display: block;
+}
+
+.jm-config-color-heading strong {
+  font-size: 14px;
+}
+
+.jm-config-color-heading small {
+  margin-top: 5px;
+  color: #888;
+  font-size: 11px;
+}
+
+.jm-config-color-icon {
+  font-size: 23px;
+}
+
+.jm-config-color-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid #E9E9E9;
+  border-radius: 9px;
+  background: white;
+}
+
+.jm-config-color-field strong,
+.jm-config-color-field small {
+  display: block;
+}
+
+.jm-config-color-field strong {
+  font-size: 12px;
+}
+
+.jm-config-color-field small {
+  margin-top: 4px;
+  color: #888;
+  font-size: 10px;
+}
+
+.jm-config-color-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jm-config-color-control input {
+  width: 38px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid #DDD;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.jm-config-color-control code {
+  font-size: 10px;
+  color: #555;
+  font-weight: 700;
+}
+
+/* APERÇU */
+
+.jm-config-live-preview {
+  margin-top: 20px;
+  overflow: hidden;
+  border: 1px solid #E3E3E3;
+  border-radius: 11px;
+  background: white;
+}
+
+.jm-config-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 95px;
+  padding: 17px;
+  color: white;
+}
+
+.jm-config-preview-header img {
+  width: 55px;
+  height: 55px;
+  object-fit: contain;
+  padding: 4px;
+  border-radius: 6px;
+  background: white;
+}
+
+.jm-config-preview-header strong,
+.jm-config-preview-header small {
+  display: block;
+}
+
+.jm-config-preview-header strong {
+  font-size: 15px;
+}
+
+.jm-config-preview-header small {
+  margin-top: 5px;
+  color: rgba(255,255,255,.85);
+  font-size: 11px;
+}
+
+.jm-config-preview-body {
+  padding: 17px;
+}
+
+.jm-config-preview-body > strong {
+  font-size: 11px;
+  letter-spacing: .8px;
+}
+
+.jm-config-preview-body p {
+  color: #777;
+  font-size: 11px;
+}
+
+.jm-config-preview-line {
+  width: 100%;
+  height: 3px;
+  margin: 14px 0;
+  border-radius: 4px;
+}
+
+.jm-config-preview-body > small {
+  color: #999;
+  font-size: 10px;
+}
+
+.jm-config-footer-field {
+  margin-top: 18px;
+}
+
+/* OPTIONS */
+
+.jm-config-options-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.jm-config-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #EAEAEA;
+  border-radius: 11px;
+  background: #FCFCFC;
+  cursor: pointer;
+}
+
+.jm-config-toggle:hover {
+  border-color: #D9B1B1;
+  background: #FFF9F9;
+}
+
+.jm-config-toggle-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #F4E2E2;
+  font-size: 18px;
+}
+
+.jm-config-toggle-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.jm-config-toggle-text strong,
+.jm-config-toggle-text small {
+  display: block;
+}
+
+.jm-config-toggle-text strong {
+  color: #222;
+  font-size: 12px;
+}
+
+.jm-config-toggle-text small {
+  margin-top: 4px;
+  color: #888;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* SWITCH */
+
+.jm-config-switch {
+  position: relative;
+  display: inline-flex;
+  width: 42px;
+  height: 23px;
+  flex-shrink: 0;
+}
+
+.jm-config-switch input {
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.jm-config-switch-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  background: #CCC;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.jm-config-switch-slider::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: white;
+  transition: .2s;
+}
+
+.jm-config-switch input:checked + .jm-config-switch-slider {
+  background: #8F1D1D;
+}
+
+.jm-config-switch input:checked + .jm-config-switch-slider::before {
+  transform: translateX(19px);
+}
+
+.jm-config-switch input:focus-visible + .jm-config-switch-slider {
+  outline: 3px solid rgba(143,29,29,.25);
+  outline-offset: 2px;
+}
+
+/* MESSAGES */
+
+.jm-config-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.jm-config-message.success {
+  border: 1px solid #BBF7D0;
+  background: #F0FDF4;
+  color: #166534;
+}
+
+.jm-config-message.error {
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #991B1B;
+}
+
+/* ACTIONS */
+
+.jm-config-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #EADADA;
+  border-radius: 12px;
+  background: #FDF8F8;
+}
+
+.jm-config-actions-info {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.jm-config-save-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #E8F6EB;
+  color: #166534;
+  font-weight: 900;
+}
+
+.jm-config-actions-info strong,
+.jm-config-actions-info small {
+  display: block;
+}
+
+.jm-config-actions-info strong {
+  font-size: 12px;
+}
+
+.jm-config-actions-info small {
+  margin-top: 4px;
+  color: #888;
+  font-size: 10px;
+}
+
+.jm-config-save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 47px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 9px;
+  background: #8F1D1D;
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.jm-config-save-button:hover:not(:disabled) {
+  background: #5F0F0F;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(95,15,15,.2);
+}
+
+.jm-config-save-button:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+.jm-config-button-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,.4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: jm-config-spin .7s linear infinite;
+}
+
+@keyframes jm-config-spin {
+  to { transform: rotate(360deg); }
+}
+
+.jm-config-required-note {
+  color: #888;
+  font-size: 10px;
+}
+
+.jm-config-required-note span {
+  color: #B42318;
+}
+
+/* TABLETTES */
+
+@media (max-width: 850px) {
+  .jm-config-image-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .jm-config-image-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* MOBILES */
+
+@media (max-width: 600px) {
+  .jm-config-form {
+    padding: 14px;
+    gap: 19px;
+  }
+
+  .jm-config-heading {
+    align-items: flex-start;
+    gap: 11px;
+  }
+
+  .jm-config-heading-icon {
+    width: 45px;
+    height: 45px;
+    font-size: 21px;
+  }
+
+  .jm-config-heading h2 {
+    font-size: 20px;
+  }
+
+  .jm-config-heading p {
+    font-size: 11px;
+  }
+
+  .jm-config-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .jm-config-nav-item {
+    justify-content: flex-start;
+    padding: 9px;
+    font-size: 10px;
+  }
+
+  .jm-config-section {
+    padding: 14px;
+  }
+
+  .jm-config-section-heading h3 {
+    font-size: 14px;
+  }
+
+  .jm-config-section-heading p {
+    font-size: 11px;
+  }
+
+  .jm-config-fields-grid,
+  .jm-config-options-list,
+  .jm-config-image-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jm-config-image-card:last-child {
+    grid-column: auto;
+  }
+
+  .jm-config-color-panel {
+    padding: 13px;
+  }
+
+  .jm-config-color-field {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .jm-config-actions {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 14px;
+  }
+
+  .jm-config-save-button {
+    width: 100%;
+  }
+
+  .jm-config-progress-top strong {
+    font-size: 12px;
+  }
+}

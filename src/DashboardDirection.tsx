@@ -8,18 +8,10 @@ import {
 
 import { supabase } from "./lib/supabaseClient"
 
-// ============================================================
-// PROPS
-// ============================================================
-
 type DashboardDirectionProps = {
   establishmentId: string
   onBack: () => void
 }
-
-// ============================================================
-// TYPES
-// ============================================================
 
 type DirectionStats = {
   eleves: number
@@ -27,8 +19,6 @@ type DirectionStats = {
   parents: number
   classes: number
   matieres: number
-  paiements: number
-  frais: number
 }
 
 type PresenceStats = {
@@ -42,6 +32,13 @@ type NoteStats = {
   total: number
   notes: number
   moyenne: number
+}
+
+type FinanceStats = {
+  fraisCDF: number
+  fraisUSD: number
+  paiementsCDF: number
+  paiementsUSD: number
 }
 
 type Activite = {
@@ -60,9 +57,8 @@ type Indicateur = {
   niveau: "excellent" | "bon" | "attention"
 }
 
-// ============================================================
-// COMPOSANT PRINCIPAL
-// ============================================================
+const RED = "#8F1D1D"
+const RED_DARK = "#5F0F0F"
 
 export default function DashboardDirection({
   establishmentId,
@@ -72,144 +68,95 @@ export default function DashboardDirection({
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState("")
 
-  const [nomEtablissement, setNomEtablissement] =
-    useState("Mon établissement scolaire")
+  const [nomEtablissement, setNomEtablissement] = useState(
+    "Mon établissement scolaire"
+  )
 
-  const [stats, setStats] =
-    useState<DirectionStats>({
-      eleves: 0,
-      enseignants: 0,
-      parents: 0,
-      classes: 0,
-      matieres: 0,
-      paiements: 0,
-      frais: 0,
+  const [stats, setStats] = useState<DirectionStats>({
+    eleves: 0,
+    enseignants: 0,
+    parents: 0,
+    classes: 0,
+    matieres: 0,
+  })
+
+  const [presence, setPresence] = useState<PresenceStats>({
+    total: 0,
+    presents: 0,
+    absents: 0,
+    retards: 0,
+  })
+
+  const [notes, setNotes] = useState<NoteStats>({
+    total: 0,
+    notes: 0,
+    moyenne: 0,
+  })
+
+  const [finances, setFinances] = useState<FinanceStats>({
+    fraisCDF: 0,
+    fraisUSD: 0,
+    paiementsCDF: 0,
+    paiementsUSD: 0,
+  })
+
+  const [activites, setActivites] = useState<Activite[]>([])
+  const [dateActuelle, setDateActuelle] = useState(new Date())
+
+  const formatNumber = useCallback((value: number) => {
+    return new Intl.NumberFormat("fr-FR").format(value)
+  }, [])
+
+  const formatMoney = useCallback((value: number) => {
+    return new Intl.NumberFormat("fr-FR", {
+      maximumFractionDigits: 2,
+    }).format(value)
+  }, [])
+
+  const formatDate = useCallback((value: string) => {
+    if (!value) return "-"
+
+    const date = new Date(value)
+
+    if (Number.isNaN(date.getTime())) return "-"
+
+    return date.toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
     })
+  }, [])
 
-  const [presence, setPresence] =
-    useState<PresenceStats>({
-      total: 0,
-      presents: 0,
-      absents: 0,
-      retards: 0,
-    })
+  const loadEstablishment = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("etablissements")
+      .select("nom, nom_etablissement")
+      .eq("id", establishmentId)
+      .maybeSingle()
 
-  const [notes, setNotes] =
-    useState<NoteStats>({
-      total: 0,
-      notes: 0,
-      moyenne: 0,
-    })
+    if (error) {
+      console.warn("Erreur établissement :", error.message)
+      return
+    }
 
-  const [activites, setActivites] =
-    useState<Activite[]>([])
-
-  const [dateActuelle, setDateActuelle] =
-    useState(new Date())
-
-  // ==========================================================
-  // FORMAT NOMBRE
-  // ==========================================================
-
-  const formatNumber = useCallback(
-    (value: number) => {
-      return new Intl.NumberFormat("fr-FR").format(
-        value
+    if (data) {
+      setNomEtablissement(
+        data.nom_etablissement ||
+          data.nom ||
+          "Mon établissement scolaire"
       )
-    },
-    []
-  )
-
-  // ==========================================================
-  // FORMAT MONNAIE
-  // ==========================================================
-
-  const formatMoney = useCallback(
-    (value: number) => {
-      return new Intl.NumberFormat("fr-FR", {
-        maximumFractionDigits: 0,
-      }).format(value)
-    },
-    []
-  )
-
-  // ==========================================================
-  // FORMAT DATE
-  // ==========================================================
-
-  const formatDate = useCallback(
-    (value: string) => {
-      if (!value) return "-"
-
-      const date = new Date(value)
-
-      if (Number.isNaN(date.getTime())) {
-        return "-"
-      }
-
-      return date.toLocaleDateString("fr-FR", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    },
-    []
-  )
-
-  // ==========================================================
-  // CHARGER ETABLISSEMENT
-  // ==========================================================
-
-  const loadEstablishment = useCallback(
-    async () => {
-      const { data, error } = await supabase
-        .from("etablissements")
-        .select("*")
-        .eq("id", establishmentId)
-        .maybeSingle()
-
-      if (error) {
-        console.warn(
-          "Erreur établissement:",
-          error.message
-        )
-        return
-      }
-
-      if (data) {
-        setNomEtablissement(
-          data.nom_etablissement ||
-            data.nom ||
-            "Mon établissement scolaire"
-        )
-      }
-    },
-    [establishmentId]
-  )
-
-  // ==========================================================
-  // COMPTER LES ELEMENTS
-  // ==========================================================
+    }
+  }, [establishmentId])
 
   const countTable = useCallback(
     async (table: string) => {
       const { count, error } = await supabase
         .from(table)
-        .select("*", {
-          count: "exact",
-          head: true,
-        })
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
+        .select("*", { count: "exact", head: true })
+        .eq("establishment_id", establishmentId)
 
       if (error) {
-        console.warn(
-          `Erreur table ${table}:`,
-          error.message
-        )
-
+        console.warn(`Erreur table ${table} :`, error.message)
         return 0
       }
 
@@ -217,10 +164,6 @@ export default function DashboardDirection({
     },
     [establishmentId]
   )
-
-  // ==========================================================
-  // CHARGER STATISTIQUES
-  // ==========================================================
 
   const loadStats = useCallback(async () => {
     const [
@@ -237,296 +180,204 @@ export default function DashboardDirection({
       countTable("matieres"),
     ])
 
-    let frais = 0
-    let paiements = 0
-
-    // --------------------------------------------------------
-    // FRAIS
-    // --------------------------------------------------------
-
-    const fraisResponse = await supabase
-      .from("frais_scolaires")
-      .select("*")
-      .eq(
-        "establishment_id",
-        establishmentId
-      )
-
-    if (
-      !fraisResponse.error &&
-      fraisResponse.data
-    ) {
-      frais = fraisResponse.data.reduce(
-        (
-          total: number,
-          item: Record<string, unknown>
-        ) => {
-          return (
-            total +
-            (Number(item.montant) ||
-              Number(item.montant_total) ||
-              Number(item.total) ||
-              0)
-          )
-        },
-        0
-      )
-    }
-
-    // --------------------------------------------------------
-    // PAIEMENTS
-    // --------------------------------------------------------
-
-    const paiementsResponse = await supabase
-      .from("paiements_scolaires")
-      .select("*")
-      .eq(
-        "establishment_id",
-        establishmentId
-      )
-
-    if (
-      !paiementsResponse.error &&
-      paiementsResponse.data
-    ) {
-      paiements =
-        paiementsResponse.data.reduce(
-          (
-            total: number,
-            item: Record<string, unknown>
-          ) => {
-            return (
-              total +
-              (Number(item.montant) ||
-                Number(item.montant_paye) ||
-                Number(item.montant_total) ||
-                0)
-            )
-          },
-          0
-        )
-    }
-
     setStats({
       eleves,
       enseignants,
       parents,
       classes,
       matieres,
-      paiements,
-      frais,
     })
-  }, [countTable, establishmentId])
+  }, [countTable])
 
-  // ==========================================================
-  // CHARGER PRESENCES
-  // ==========================================================
+  // Les frais et paiements sont totalisés séparément par devise.
+  const loadFinances = useCallback(async () => {
+    const [fraisResponse, paiementsResponse] = await Promise.all([
+      supabase
+        .from("frais_scolaires")
+        .select("montant, devise")
+        .eq("establishment_id", establishmentId),
 
-  const loadPresence = useCallback(
-    async () => {
-      const { data, error } = await supabase
-        .from("presences")
-        .select("*")
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
+      supabase
+        .from("paiements_scolaires")
+        .select("montant, devise")
+        .eq("establishment_id", establishmentId),
+    ])
 
-      if (error || !data) {
-        setPresence({
-          total: 0,
-          presents: 0,
-          absents: 0,
-          retards: 0,
-        })
+    if (fraisResponse.error) {
+      console.warn("Erreur frais scolaires :", fraisResponse.error.message)
+    }
 
-        return
-      }
+    if (paiementsResponse.error) {
+      console.warn("Erreur paiements scolaires :", paiementsResponse.error.message)
+    }
 
-      let presents = 0
-      let absents = 0
-      let retards = 0
+    let fraisCDF = 0
+    let fraisUSD = 0
+    let paiementsCDF = 0
+    let paiementsUSD = 0
 
-      data.forEach(
-        (item: Record<string, unknown>) => {
-          const statut = String(
-            item.statut ||
-              item.status ||
-              ""
-          ).toLowerCase()
+    ;(fraisResponse.data || []).forEach((item) => {
+      const montant = Number(item.montant) || 0
+      const devise = String(item.devise || "CDF").toUpperCase()
 
-          if (
-            statut.includes("présent") ||
-            statut.includes("present")
-          ) {
-            presents++
-          } else if (
-            statut.includes("absent")
-          ) {
-            absents++
-          } else if (
-            statut.includes("retard")
-          ) {
-            retards++
-          }
-        }
-      )
+      if (devise === "USD") fraisUSD += montant
+      else fraisCDF += montant
+    })
+
+    ;(paiementsResponse.data || []).forEach((item) => {
+      const montant = Number(item.montant) || 0
+      const devise = String(item.devise || "CDF").toUpperCase()
+
+      if (devise === "USD") paiementsUSD += montant
+      else paiementsCDF += montant
+    })
+
+    setFinances({
+      fraisCDF,
+      fraisUSD,
+      paiementsCDF,
+      paiementsUSD,
+    })
+  }, [establishmentId])
+
+  // Présences du jour uniquement.
+  const loadPresence = useCallback(async () => {
+    const today = new Date()
+    const dateDuJour = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-")
+
+    const { data, error } = await supabase
+      .from("presences")
+      .select("statut, date_presence")
+      .eq("establishment_id", establishmentId)
+      .eq("date_presence", dateDuJour)
+
+    if (error || !data) {
+      console.warn("Erreur présences :", error?.message)
 
       setPresence({
-        total: data.length,
-        presents,
-        absents,
-        retards,
+        total: 0,
+        presents: 0,
+        absents: 0,
+        retards: 0,
       })
-    },
-    [establishmentId]
-  )
+      return
+    }
 
-  // ==========================================================
-  // CHARGER NOTES
-  // ==========================================================
+    let presents = 0
+    let absents = 0
+    let retards = 0
 
-  const loadNotes = useCallback(
-    async () => {
-      const { data, error } = await supabase
-        .from("notes")
-        .select("*")
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
+    data.forEach((item) => {
+      const statut = String(item.statut || "").toLowerCase()
 
-      if (error || !data) {
-        setNotes({
-          total: 0,
-          notes: 0,
-          moyenne: 0,
-        })
-
-        return
+      if (statut.includes("présent") || statut.includes("present")) {
+        presents++
+      } else if (statut.includes("absent")) {
+        absents++
+      } else if (statut.includes("retard")) {
+        retards++
       }
+    })
 
-      const valeurs: number[] = []
+    setPresence({
+      total: data.length,
+      presents,
+      absents,
+      retards,
+    })
+  }, [establishmentId])
 
-      data.forEach(
-        (item: Record<string, unknown>) => {
-          const valeur =
-            Number(item.note) ||
-            Number(item.valeur) ||
-            Number(item.moyenne) ||
-            0
+  const loadNotes = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("notes")
+      .select("*")
+      .eq("establishment_id", establishmentId)
 
-          if (valeur > 0) {
-            valeurs.push(valeur)
-          }
-        }
-      )
-
-      const moyenne =
-        valeurs.length > 0
-          ? valeurs.reduce(
-              (total, value) =>
-                total + value,
-              0
-            ) / valeurs.length
-          : 0
+    if (error || !data) {
+      console.warn("Erreur notes :", error?.message)
 
       setNotes({
-        total: data.length,
-        notes: valeurs.length,
-        moyenne,
+        total: 0,
+        notes: 0,
+        moyenne: 0,
       })
-    },
-    [establishmentId]
-  )
+      return
+    }
 
-  // ==========================================================
-  // CHARGER ACTIVITES
-  // ==========================================================
+    const valeurs: number[] = []
 
-  const loadActivities = useCallback(
-    async () => {
-      const { data, error } = await supabase
-        .from("journal_activites")
-        .select("*")
-        .eq(
-          "establishment_id",
-          establishmentId
-        )
-        .order("created_at", {
-          ascending: false,
-        })
-        .limit(8)
+    data.forEach((item: Record<string, unknown>) => {
+      const valeur =
+        Number(item.note) ||
+        Number(item.valeur) ||
+        Number(item.moyenne) ||
+        0
 
-      if (error || !data) {
-        setActivites([])
-        return
-      }
+      if (valeur > 0) valeurs.push(valeur)
+    })
 
-      const result: Activite[] =
-        data.map(
-          (
-            item: Record<string, unknown>
-          ) => ({
-            id: String(
-              item.id ||
-                Math.random()
-            ),
-            titre: String(
-              item.titre ||
-                item.action ||
-                "Activité"
-            ),
-            description: String(
-              item.description ||
-                item.details ||
-                ""
-            ),
-            date: String(
-              item.created_at ||
-                item.date ||
-                ""
-            ),
-            icon: getActivityIcon(
-              String(
-                item.type ||
-                  item.action ||
-                  ""
-              )
-            ),
-          })
-        )
+    const moyenne =
+      valeurs.length > 0
+        ? valeurs.reduce((total, value) => total + value, 0) /
+          valeurs.length
+        : 0
 
-      setActivites(result)
-    },
-    [establishmentId]
-  )
+    setNotes({
+      total: data.length,
+      notes: valeurs.length,
+      moyenne,
+    })
+  }, [establishmentId])
 
-  // ==========================================================
-  // CHARGEMENT GLOBAL
-  // ==========================================================
+  const loadActivities = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("journal_activites")
+      .select("id, module, action, description, created_at")
+      .eq("establishment_id", establishmentId)
+      .order("created_at", { ascending: false })
+      .limit(8)
+
+    if (error || !data) {
+      console.warn("Erreur journal activités :", error?.message)
+      setActivites([])
+      return
+    }
+
+    setActivites(
+      data.map((item) => ({
+        id: String(item.id),
+        titre: String(item.action || item.module || "Activité"),
+        description: String(item.description || item.module || ""),
+        date: String(item.created_at || ""),
+        icon: getActivityIcon(
+          `${item.module || ""} ${item.action || ""}`
+        ),
+      }))
+    )
+  }, [establishmentId])
 
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
       try {
-        if (isRefresh) {
-          setRefreshing(true)
-        } else {
-          setLoading(true)
-        }
+        if (isRefresh) setRefreshing(true)
+        else setLoading(true)
 
         setError("")
 
         await Promise.all([
           loadEstablishment(),
           loadStats(),
+          loadFinances(),
           loadPresence(),
           loadNotes(),
           loadActivities(),
         ])
       } catch (err) {
-        console.error(err)
-
+        console.error("Erreur dashboard direction :", err)
         setError(
           "Impossible de charger toutes les données du tableau de bord."
         )
@@ -538,202 +389,131 @@ export default function DashboardDirection({
     [
       loadEstablishment,
       loadStats,
+      loadFinances,
       loadPresence,
       loadNotes,
       loadActivities,
     ]
   )
 
-  // ==========================================================
-  // INITIALISATION
-  // ==========================================================
-
   useEffect(() => {
     if (!establishmentId) {
-      setError(
-        "Identifiant de l'établissement manquant."
-      )
-
+      setError("Identifiant de l'établissement manquant.")
       setLoading(false)
-
       return
     }
 
-    loadDashboard()
-  }, [
-    establishmentId,
-    loadDashboard,
-  ])
-
-  // ==========================================================
-  // HORLOGE
-  // ==========================================================
+    void loadDashboard()
+  }, [establishmentId, loadDashboard])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setDateActuelle(new Date())
     }, 1000)
 
-    return () => {
-      window.clearInterval(timer)
-    }
+    return () => window.clearInterval(timer)
   }, [])
-
-  // ==========================================================
-  // CALCULS
-  // ==========================================================
 
   const tauxPresence = useMemo(() => {
     if (!presence.total) return 0
 
-    return Math.round(
-      (presence.presents /
-        presence.total) *
-        100
-    )
+    return Math.round((presence.presents / presence.total) * 100)
   }, [presence])
 
-  const tauxPaiement = useMemo(() => {
-    if (!stats.frais) return 0
+  const tauxPaiementCDF = useMemo(() => {
+    if (!finances.fraisCDF) return 0
 
     return Math.min(
-      Math.round(
-        (stats.paiements /
-          stats.frais) *
-          100
-      ),
+      Math.round((finances.paiementsCDF / finances.fraisCDF) * 100),
       100
     )
-  }, [stats])
+  }, [finances])
 
-  const resteAPayer = useMemo(() => {
-    return Math.max(
-      stats.frais -
-        stats.paiements,
-      0
+  const tauxPaiementUSD = useMemo(() => {
+    if (!finances.fraisUSD) return 0
+
+    return Math.min(
+      Math.round((finances.paiementsUSD / finances.fraisUSD) * 100),
+      100
     )
-  }, [stats])
+  }, [finances])
 
-  const indicateurs: Indicateur[] =
-    useMemo(
-      () => [
-        {
-          titre: "Présence scolaire",
-          valeur: `${tauxPresence}%`,
-          description:
-            "Taux global de présence",
-          icon: "📅",
-          niveau:
-            tauxPresence >= 90
-              ? "excellent"
-              : tauxPresence >= 75
+  const indicateurs: Indicateur[] = useMemo(
+    () => [
+      {
+        titre: "Présence scolaire",
+        valeur: `${tauxPresence}%`,
+        description: "Taux de présence du jour",
+        icon: "📅",
+        niveau:
+          tauxPresence >= 90
+            ? "excellent"
+            : tauxPresence >= 75
               ? "bon"
               : "attention",
-        },
-        {
-          titre: "Paiements scolaires",
-          valeur: `${tauxPaiement}%`,
-          description:
-            "Frais déjà encaissés",
-          icon: "💰",
-          niveau:
-            tauxPaiement >= 80
-              ? "excellent"
-              : tauxPaiement >= 60
+      },
+      {
+        titre: "Encaissement CDF",
+        valeur: `${tauxPaiementCDF}%`,
+        description: "Progression des frais en CDF",
+        icon: "💰",
+        niveau:
+          tauxPaiementCDF >= 80
+            ? "excellent"
+            : tauxPaiementCDF >= 60
               ? "bon"
               : "attention",
-        },
-        {
-          titre: "Performance académique",
-          valeur:
-            notes.notes > 0
-              ? `${notes.moyenne.toFixed(
-                  1
-                )}/20`
-              : "—",
-          description:
-            "Moyenne générale",
-          icon: "📝",
-          niveau:
-            notes.moyenne >= 14
-              ? "excellent"
-              : notes.moyenne >= 10
+      },
+      {
+        titre: "Performance académique",
+        valeur:
+          notes.notes > 0 ? `${notes.moyenne.toFixed(1)}/20` : "—",
+        description: "Moyenne des notes disponibles",
+        icon: "📝",
+        niveau:
+          notes.moyenne >= 14
+            ? "excellent"
+            : notes.moyenne >= 10
               ? "bon"
               : "attention",
-        },
-      ],
-      [
-        tauxPresence,
-        tauxPaiement,
-        notes,
-      ]
-    )
-
-  // ==========================================================
-  // LOADING
-  // ==========================================================
+      },
+    ],
+    [tauxPresence, tauxPaiementCDF, notes]
+  )
 
   if (loading) {
     return (
       <div style={styles.page}>
         <div style={styles.loadingCard}>
-          <div style={styles.loadingIcon}>
-            🎓
-          </div>
-
-          <h2 style={styles.loadingTitle}>
-            Préparation du dashboard
-          </h2>
-
+          <div style={styles.loadingIcon}>🎓</div>
+          <h2 style={styles.loadingTitle}>Préparation du dashboard</h2>
           <p style={styles.loadingText}>
-            La direction récupère les
-            informations de l'établissement...
+            La direction récupère les informations de l'établissement...
           </p>
-
           <div style={styles.loader} />
         </div>
       </div>
     )
   }
-
-  // ==========================================================
-  // RENDU
-  // ==========================================================
-
-  return (
+    return (
     <div style={styles.page}>
       <style>{globalStyles}</style>
 
-      {/* =====================================================
-          HEADER
-      ====================================================== */}
-
       <header style={styles.header}>
         <div style={styles.headerLeft}>
-          <button
-            type="button"
-            onClick={onBack}
-            style={styles.backButton}
-          >
+          <button type="button" onClick={onBack} style={styles.backButton}>
             ← Retour
           </button>
 
           <div>
             <div style={styles.breadcrumb}>
-              Gestion scolaire
-              <span>›</span>
-              Direction
+              Gestion scolaire <span>›</span> Direction
             </div>
 
-            <h1 style={styles.title}>
-              🎓 Dashboard Direction
-            </h1>
+            <h1 style={styles.title}>🎓 Dashboard Direction</h1>
 
             <p style={styles.subtitle}>
-              Pilotage stratégique de{" "}
-              <strong>
-                {nomEtablissement}
-              </strong>
+              Pilotage stratégique de <strong>{nomEtablissement}</strong>
             </p>
           </div>
         </div>
@@ -741,233 +521,131 @@ export default function DashboardDirection({
         <div style={styles.headerRight}>
           <div style={styles.clockBox}>
             <span>
-              {dateActuelle.toLocaleDateString(
-                "fr-FR",
-                {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                }
-              )}
+              {dateActuelle.toLocaleDateString("fr-FR", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
             </span>
-
-            <strong>
-              {dateActuelle.toLocaleTimeString(
-                "fr-FR"
-              )}
-            </strong>
+            <strong>{dateActuelle.toLocaleTimeString("fr-FR")}</strong>
           </div>
 
           <button
             type="button"
-            onClick={() =>
-              loadDashboard(true)
-            }
+            onClick={() => void loadDashboard(true)}
             disabled={refreshing}
             style={{
               ...styles.refreshButton,
-              opacity: refreshing
-                ? 0.6
-                : 1,
+              opacity: refreshing ? 0.6 : 1,
             }}
           >
-            {refreshing
-              ? "⟳ Actualisation..."
-              : "🔄 Actualiser"}
+            {refreshing ? "⟳ Actualisation..." : "↻ Actualiser"}
           </button>
         </div>
       </header>
 
-      {/* =====================================================
-          ERREUR
-      ====================================================== */}
-
       {error && (
         <div style={styles.errorBox}>
-          <span style={styles.errorIcon}>
-            ⚠️
-          </span>
-
+          <span>⚠️</span>
           <div>
-            <strong>
-              Attention
-            </strong>
-
+            <strong>Attention</strong>
             <p>{error}</p>
           </div>
         </div>
       )}
 
-      {/* =====================================================
-          BANNIERE DIRECTION
-      ====================================================== */}
-
       <section style={styles.hero}>
-        <div style={styles.heroIcon}>
-          🏫
-        </div>
+        <div style={styles.heroIcon}>🏫</div>
 
         <div style={styles.heroContent}>
-          <span style={styles.heroLabel}>
-            ESPACE DE DIRECTION
-          </span>
-
+          <span style={styles.heroLabel}>ESPACE DE DIRECTION</span>
           <h2 style={styles.heroTitle}>
-            Vue stratégique de votre
-            établissement
+            Vue stratégique de votre établissement
           </h2>
-
           <p style={styles.heroText}>
-            Retrouvez ici les indicateurs
-            essentiels permettant de suivre
-            les activités pédagogiques,
-            administratives et financières.
+            Retrouvez les indicateurs essentiels pour suivre les activités
+            pédagogiques, administratives et financières.
           </p>
         </div>
 
         <div style={styles.heroStats}>
-          <span>
-            Élèves
-          </span>
-
-          <strong>
-            {formatNumber(stats.eleves)}
-          </strong>
-
-          <small>
-            actuellement enregistrés
-          </small>
+          <span>Élèves</span>
+          <strong>{formatNumber(stats.eleves)}</strong>
+          <small>actuellement enregistrés</small>
         </div>
       </section>
 
-      {/* =====================================================
-          INDICATEURS PRINCIPAUX
-      ====================================================== */}
-
       <section>
         <div style={styles.sectionHeader}>
-          <div>
-            <h2 style={styles.sectionTitle}>
-              📊 Indicateurs principaux
-            </h2>
-
-            <p style={styles.sectionSubtitle}>
-              Situation actuelle de
-              l'établissement
-            </p>
-          </div>
+          <h2 style={styles.sectionTitle}>📊 Indicateurs principaux</h2>
+          <p style={styles.sectionSubtitle}>
+            Situation actuelle de l'établissement
+          </p>
         </div>
 
         <div style={styles.mainStatsGrid}>
           <DirectionCard
             icon="🎒"
             title="Élèves"
-            value={formatNumber(
-              stats.eleves
-            )}
+            value={formatNumber(stats.eleves)}
             description="Effectif total"
-            accent="#2563eb"
           />
-
           <DirectionCard
             icon="👨‍🏫"
             title="Enseignants"
-            value={formatNumber(
-              stats.enseignants
-            )}
+            value={formatNumber(stats.enseignants)}
             description="Personnel enseignant"
-            accent="#7c3aed"
           />
-
           <DirectionCard
             icon="👥"
             title="Parents"
-            value={formatNumber(
-              stats.parents
-            )}
+            value={formatNumber(stats.parents)}
             description="Parents enregistrés"
-            accent="#0891b2"
           />
-
           <DirectionCard
             icon="🏫"
             title="Classes"
-            value={formatNumber(
-              stats.classes
-            )}
+            value={formatNumber(stats.classes)}
             description="Classes disponibles"
-            accent="#059669"
           />
-
           <DirectionCard
             icon="📚"
             title="Matières"
-            value={formatNumber(
-              stats.matieres
-            )}
+            value={formatNumber(stats.matieres)}
             description="Matières configurées"
-            accent="#d97706"
           />
         </div>
       </section>
-
-      {/* =====================================================
-          INDICATEURS DE PERFORMANCE
-      ====================================================== */}
 
       <section style={styles.panel}>
         <div style={styles.panelHeader}>
           <div>
-            <h2 style={styles.panelTitle}>
-              🎯 Indicateurs de performance
-            </h2>
-
+            <h2 style={styles.panelTitle}>🎯 Indicateurs de performance</h2>
             <p style={styles.panelSubtitle}>
-              Les principaux indicateurs de
-              pilotage
+              Les principaux indicateurs de pilotage
             </p>
           </div>
-
-          <span style={styles.panelBadge}>
-            Direction
-          </span>
+          <span style={styles.panelBadge}>Direction</span>
         </div>
 
         <div style={styles.indicatorsGrid}>
-          {indicateurs.map(
-            (indicateur) => (
-              <IndicatorCard
-                key={indicateur.titre}
-                data={indicateur}
-              />
-            )
-          )}
+          {indicateurs.map((indicateur) => (
+            <IndicatorCard key={indicateur.titre} data={indicateur} />
+          ))}
         </div>
       </section>
 
-      {/* =====================================================
-          PRESENCES + FINANCES
-      ====================================================== */}
-
       <div style={styles.twoColumns}>
-        {/* PRESENCES */}
-
         <section style={styles.panel}>
           <div style={styles.panelHeader}>
             <div>
-              <h2 style={styles.panelTitle}>
-                📅 Présences
-              </h2>
-
+              <h2 style={styles.panelTitle}>📅 Présences du jour</h2>
               <p style={styles.panelSubtitle}>
-                Suivi global des présences
+                Suivi des présences enregistrées aujourd'hui
               </p>
             </div>
-
-            <div style={styles.bigPercentage}>
-              {tauxPresence}%
-            </div>
+            <div style={styles.bigPercentage}>{tauxPresence}%</div>
           </div>
 
           <div style={styles.presenceBar}>
@@ -985,416 +663,251 @@ export default function DashboardDirection({
               label="Présents"
               value={presence.presents}
             />
-
             <MiniStat
               icon="🔴"
               label="Absents"
               value={presence.absents}
             />
-
             <MiniStat
               icon="🟠"
               label="Retards"
               value={presence.retards}
             />
           </div>
-        </section>
 
-        {/* FINANCES */}
+          <p style={styles.helperText}>
+            Total des enregistrements : {presence.total}
+          </p>
+        </section>
 
         <section style={styles.panel}>
           <div style={styles.panelHeader}>
             <div>
-              <h2 style={styles.panelTitle}>
-                💰 Finances scolaires
-              </h2>
-
+              <h2 style={styles.panelTitle}>💰 Finances scolaires</h2>
               <p style={styles.panelSubtitle}>
-                Situation des frais et
-                paiements
+                Frais et paiements présentés par devise
               </p>
             </div>
-
-            <div style={styles.moneyIcon}>
-              💵
-            </div>
+            <div style={styles.moneyIcon}>💵</div>
           </div>
 
-          <FinanceRow
-            icon="💰"
-            label="Total des frais"
-            value={formatMoney(
-              stats.frais
-            )}
-          />
-
-          <FinanceRow
-            icon="💳"
-            label="Total encaissé"
-            value={formatMoney(
-              stats.paiements
-            )}
-          />
-
-          <FinanceRow
-            icon="📌"
-            label="Reste à payer"
-            value={formatMoney(
-              resteAPayer
-            )}
-            danger
-          />
-
-          <div style={styles.paymentProgress}>
-            <div
-              style={
-                styles.paymentProgressTop
-              }
-            >
-              <span>
-                Taux d'encaissement
-              </span>
-
-              <strong>
-                {tauxPaiement}%
-              </strong>
+          <div style={styles.currencyBlock}>
+            <div style={styles.currencyHeader}>
+              <strong>Franc congolais (CDF)</strong>
+              <span>{tauxPaiementCDF}% encaissé</span>
             </div>
-
-            <div
-              style={styles.progressTrack}
-            >
+            <FinanceRow
+              label="Total des frais"
+              value={`${formatMoney(finances.fraisCDF)} CDF`}
+            />
+            <FinanceRow
+              label="Total encaissé"
+              value={`${formatMoney(finances.paiementsCDF)} CDF`}
+            />
+            <FinanceRow
+              label="Différence indicative"
+              value={`${formatMoney(
+                Math.max(finances.fraisCDF - finances.paiementsCDF, 0)
+              )} CDF`}
+              danger
+            />
+            <div style={styles.progressTrack}>
               <div
                 style={{
                   ...styles.progressFill,
-                  width: `${tauxPaiement}%`,
+                  width: `${tauxPaiementCDF}%`,
                 }}
               />
             </div>
           </div>
+
+          <div style={styles.currencyBlock}>
+            <div style={styles.currencyHeader}>
+              <strong>Dollars américains (USD)</strong>
+              <span>{tauxPaiementUSD}% encaissé</span>
+            </div>
+            <FinanceRow
+              label="Total des frais"
+              value={`${formatMoney(finances.fraisUSD)} USD`}
+            />
+            <FinanceRow
+              label="Total encaissé"
+              value={`${formatMoney(finances.paiementsUSD)} USD`}
+            />
+            <FinanceRow
+              label="Différence indicative"
+              value={`${formatMoney(
+                Math.max(finances.fraisUSD - finances.paiementsUSD, 0)
+              )} USD`}
+              danger
+            />
+            <div style={styles.progressTrack}>
+              <div
+                style={{
+                  ...styles.progressFill,
+                  width: `${tauxPaiementUSD}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <p style={styles.helperText}>
+            Ces différences sont indicatives : elles ne constituent pas un
+            calcul individuel des dettes des élèves.
+          </p>
         </section>
       </div>
-
-      {/* =====================================================
-          PERFORMANCE ACADEMIQUE
-      ====================================================== */}
 
       <section style={styles.panel}>
         <div style={styles.panelHeader}>
           <div>
-            <h2 style={styles.panelTitle}>
-              📝 Performance académique
-            </h2>
-
+            <h2 style={styles.panelTitle}>📝 Performance académique</h2>
             <p style={styles.panelSubtitle}>
-              Résumé des évaluations
-              enregistrées
+              Résumé des évaluations enregistrées
             </p>
           </div>
-
-          <div style={styles.academicBadge}>
-            🎓
-          </div>
+          <div style={styles.academicBadge}>🎓</div>
         </div>
 
         <div style={styles.academicGrid}>
           <AcademicCard
             icon="📝"
             title="Évaluations"
-            value={formatNumber(
-              notes.total
-            )}
+            value={formatNumber(notes.total)}
             description="Notes enregistrées"
           />
-
           <AcademicCard
             icon="📊"
             title="Notes valides"
-            value={formatNumber(
-              notes.notes
-            )}
+            value={formatNumber(notes.notes)}
             description="Notes prises en compte"
           />
-
           <AcademicCard
             icon="⭐"
             title="Moyenne générale"
             value={
-              notes.notes > 0
-                ? `${notes.moyenne.toFixed(
-                    1
-                  )}/20`
-                : "—"
+              notes.notes > 0 ? `${notes.moyenne.toFixed(1)}/20` : "—"
             }
             description="Moyenne calculée"
           />
         </div>
       </section>
 
-      {/* =====================================================
-          ACTIVITES RECENTES
-      ====================================================== */}
-
       <section style={styles.panel}>
         <div style={styles.panelHeader}>
           <div>
-            <h2 style={styles.panelTitle}>
-              🕐 Activités récentes
-            </h2>
-
+            <h2 style={styles.panelTitle}>🕐 Activités récentes</h2>
             <p style={styles.panelSubtitle}>
               Dernières opérations enregistrées
             </p>
           </div>
-
           <span style={styles.activityBadge}>
-            {activites.length} activité
-            {activites.length > 1
-              ? "s"
-              : ""}
+            {activites.length} activité{activites.length > 1 ? "s" : ""}
           </span>
         </div>
 
         {activites.length === 0 ? (
           <div style={styles.emptyState}>
-            <div style={styles.emptyIcon}>
-              🕐
-            </div>
-
-            <h3>
-              Aucune activité récente
-            </h3>
-
-            <p>
-              Les nouvelles activités
-              apparaîtront ici
-              automatiquement.
-            </p>
+            <div style={styles.emptyIcon}>🕐</div>
+            <h3>Aucune activité récente</h3>
+            <p>Les nouvelles activités apparaîtront ici automatiquement.</p>
           </div>
         ) : (
           <div style={styles.activityList}>
-            {activites.map(
-              (activity) => (
-                <div
-                  key={activity.id}
-                  style={styles.activityItem}
-                >
-                  <div
-                    style={
-                      styles.activityIcon
-                    }
-                  >
-                    {activity.icon}
-                  </div>
-
-                  <div
-                    style={
-                      styles.activityContent
-                    }
-                  >
-                    <strong>
-                      {activity.titre}
-                    </strong>
-
-                    <span>
-                      {activity.description}
-                    </span>
-                  </div>
-
-                  <time
-                    style={
-                      styles.activityDate
-                    }
-                  >
-                    {formatDate(
-                      activity.date
-                    )}
-                  </time>
+            {activites.map((activity) => (
+              <div key={activity.id} style={styles.activityItem}>
+                <div style={styles.activityIcon}>{activity.icon}</div>
+                <div style={styles.activityContent}>
+                  <strong>{activity.titre}</strong>
+                  <span>{activity.description}</span>
                 </div>
-              )
-            )}
+                <time style={styles.activityDate}>
+                  {formatDate(activity.date)}
+                </time>
+              </div>
+            ))}
           </div>
         )}
       </section>
 
-      {/* =====================================================
-          RESUME FINAL
-      ====================================================== */}
-
       <section style={styles.summaryCard}>
-        <div style={styles.summaryIcon}>
-          👔
-        </div>
-
-        <div>
-          <span style={styles.summaryLabel}>
-            RÉSUMÉ DE DIRECTION
-          </span>
-
+        <div style={styles.summaryIcon}>👔</div>
+        <div style={styles.summaryContent}>
+          <span style={styles.summaryLabel}>RÉSUMÉ DE DIRECTION</span>
           <h3 style={styles.summaryTitle}>
             {stats.eleves > 0
-              ? `L'établissement compte ${formatNumber(
-                  stats.eleves
-                )} élèves`
+              ? `L'établissement compte ${formatNumber(stats.eleves)} élèves`
               : "Aucun élève enregistré"}
           </h3>
-
           <p style={styles.summaryText}>
-            {stats.classes} classe
-            {stats.classes > 1
-              ? "s"
-              : ""} •{" "}
+            {stats.classes} classe{stats.classes > 1 ? "s" : ""} •{" "}
             {stats.enseignants} enseignant
-            {stats.enseignants > 1
-              ? "s"
-              : ""} •{" "}
-            {stats.parents} parent
-            {stats.parents > 1
-              ? "s"
-              : ""}
+            {stats.enseignants > 1 ? "s" : ""} • {stats.parents} parent
+            {stats.parents > 1 ? "s" : ""}
           </p>
         </div>
-
         <div style={styles.summaryDate}>
           Dernière actualisation
-          <strong>
-            {dateActuelle.toLocaleTimeString(
-              "fr-FR"
-            )}
-          </strong>
+          <strong>{dateActuelle.toLocaleTimeString("fr-FR")}</strong>
         </div>
       </section>
 
-      {/* =====================================================
-          FOOTER
-      ====================================================== */}
-
       <footer style={styles.footer}>
-        <span>JM GESTION</span>
+        <strong>JM GESTION</strong>
         <span>•</span>
         <span>Dashboard Direction</span>
         <span>•</span>
-        <span>
-          Gestion scolaire professionnelle
-        </span>
+        <span>Gestion scolaire professionnelle</span>
       </footer>
     </div>
   )
 }
-
-// ============================================================
-// CARTE STATISTIQUE
-// ============================================================
 
 function DirectionCard({
   icon,
   title,
   value,
   description,
-  accent,
 }: {
   icon: string
   title: string
   value: string
   description: string
-  accent: string
 }) {
   return (
-    <div
-      style={{
-        ...styles.directionCard,
-        borderTopColor: accent,
-      }}
-    >
-      <div
-        style={{
-          ...styles.directionIcon,
-          backgroundColor: `${accent}16`,
-        }}
-      >
-        {icon}
-      </div>
-
+    <div style={styles.directionCard}>
+      <div style={styles.directionIcon}>{icon}</div>
       <div style={styles.directionBody}>
-        <span style={styles.directionTitle}>
-          {title}
-        </span>
-
-        <strong style={styles.directionValue}>
-          {value}
-        </strong>
-
-        <span
-          style={styles.directionDescription}
-        >
-          {description}
-        </span>
+        <span style={styles.directionTitle}>{title}</span>
+        <strong style={styles.directionValue}>{value}</strong>
+        <span style={styles.directionDescription}>{description}</span>
       </div>
     </div>
   )
 }
 
-// ============================================================
-// INDICATEUR
-// ============================================================
-
-function IndicatorCard({
-  data,
-}: {
-  data: Indicateur
-}) {
+function IndicatorCard({ data }: { data: Indicateur }) {
   const status =
     data.niveau === "excellent"
-      ? {
-          label: "Excellent",
-          className:
-            styles.statusExcellent,
-        }
+      ? { label: "Excellent", style: styles.statusExcellent }
       : data.niveau === "bon"
-      ? {
-          label: "Bon",
-          className: styles.statusGood,
-        }
-      : {
-          label: "Attention",
-          className:
-            styles.statusAttention,
-        }
+        ? { label: "Bon", style: styles.statusGood }
+        : { label: "Attention", style: styles.statusAttention }
 
   return (
     <div style={styles.indicatorCard}>
       <div style={styles.indicatorTop}>
-        <div style={styles.indicatorIcon}>
-          {data.icon}
-        </div>
-
-        <span
-          style={{
-            ...styles.statusBadge,
-            ...status.className,
-          }}
-        >
+        <div style={styles.indicatorIcon}>{data.icon}</div>
+        <span style={{ ...styles.statusBadge, ...status.style }}>
           {status.label}
         </span>
       </div>
-
-      <span style={styles.indicatorTitle}>
-        {data.titre}
-      </span>
-
-      <strong style={styles.indicatorValue}>
-        {data.valeur}
-      </strong>
-
-      <span style={styles.indicatorDescription}>
-        {data.description}
-      </span>
+      <span style={styles.indicatorTitle}>{data.titre}</span>
+      <strong style={styles.indicatorValue}>{data.valeur}</strong>
+      <span style={styles.indicatorDescription}>{data.description}</span>
     </div>
   )
 }
-
-// ============================================================
-// MINI STAT
-// ============================================================
 
 function MiniStat({
   icon,
@@ -1407,54 +920,31 @@ function MiniStat({
 }) {
   return (
     <div style={styles.miniStat}>
-      <span style={styles.miniIcon}>
-        {icon}
-      </span>
-
+      <span style={styles.miniIcon}>{icon}</span>
       <div>
-        <span style={styles.miniLabel}>
-          {label}
-        </span>
-
-        <strong style={styles.miniValue}>
-          {value}
-        </strong>
+        <span style={styles.miniLabel}>{label}</span>
+        <strong style={styles.miniValue}>{value}</strong>
       </div>
     </div>
   )
 }
 
-// ============================================================
-// FINANCE ROW
-// ============================================================
-
 function FinanceRow({
-  icon,
   label,
   value,
   danger = false,
 }: {
-  icon: string
   label: string
   value: string
   danger?: boolean
 }) {
   return (
     <div style={styles.financeRow}>
-      <div style={styles.financeLeft}>
-        <span style={styles.financeIcon}>
-          {icon}
-        </span>
-
-        <span>{label}</span>
-      </div>
-
+      <span>{label}</span>
       <strong
         style={{
           ...styles.financeValue,
-          ...(danger
-            ? styles.financeDanger
-            : {}),
+          ...(danger ? styles.financeDanger : {}),
         }}
       >
         {value}
@@ -1462,10 +952,6 @@ function FinanceRow({
     </div>
   )
 }
-
-// ============================================================
-// ACADEMIC CARD
-// ============================================================
 
 function AcademicCard({
   icon,
@@ -1480,105 +966,36 @@ function AcademicCard({
 }) {
   return (
     <div style={styles.academicCard}>
-      <div style={styles.academicIcon}>
-        {icon}
-      </div>
-
+      <div style={styles.academicIcon}>{icon}</div>
       <div>
-        <span style={styles.academicTitle}>
-          {title}
-        </span>
-
-        <strong style={styles.academicValue}>
-          {value}
-        </strong>
-
-        <span
-          style={styles.academicDescription}
-        >
-          {description}
-        </span>
+        <span style={styles.academicTitle}>{title}</span>
+        <strong style={styles.academicValue}>{value}</strong>
+        <span style={styles.academicDescription}>{description}</span>
       </div>
     </div>
   )
 }
 
-// ============================================================
-// ICONES ACTIVITES
-// ============================================================
-
 function getActivityIcon(type: string) {
   const value = type.toLowerCase()
 
-  if (
-    value.includes("élève") ||
-    value.includes("eleve")
-  ) {
-    return "🎒"
-  }
-
-  if (
-    value.includes("enseign")
-  ) {
-    return "👨‍🏫"
-  }
-
-  if (
-    value.includes("parent")
-  ) {
-    return "👥"
-  }
-
-  if (
-    value.includes("paiement") ||
-    value.includes("finance")
-  ) {
-    return "💳"
-  }
-
-  if (
-    value.includes("note") ||
-    value.includes("evaluation")
-  ) {
-    return "📝"
-  }
-
-  if (
-    value.includes("presence") ||
-    value.includes("présence")
-  ) {
-    return "📅"
-  }
-
-  if (
-    value.includes("classe")
-  ) {
-    return "🏫"
-  }
-
-  if (
-    value.includes("stock")
-  ) {
-    return "📦"
-  }
+  if (value.includes("élève") || value.includes("eleve")) return "🎒"
+  if (value.includes("enseign")) return "👨‍🏫"
+  if (value.includes("parent")) return "👥"
+  if (value.includes("paiement") || value.includes("finance")) return "💳"
+  if (value.includes("note") || value.includes("evaluation")) return "📝"
+  if (value.includes("presence") || value.includes("présence")) return "📅"
+  if (value.includes("classe")) return "🏫"
+  if (value.includes("stock")) return "📦"
 
   return "📌"
 }
-
-// ============================================================
-// STYLES
-// ============================================================
-
-const styles: Record<
-  string,
-  CSSProperties
-> = {
+const styles: Record<string, CSSProperties> = {
   page: {
     minHeight: "100vh",
-    background:
-      "linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)",
+    background: "#f7f7f8",
     padding: "28px",
-    color: "#0f172a",
+    color: "#202124",
     fontFamily:
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   },
@@ -1590,6 +1007,10 @@ const styles: Record<
     gap: "20px",
     marginBottom: "25px",
     flexWrap: "wrap",
+    background: "#ffffff",
+    border: "1px solid #e9e9e9",
+    borderRadius: "16px",
+    padding: "22px",
   },
 
   headerLeft: {
@@ -1606,9 +1027,9 @@ const styles: Record<
   },
 
   backButton: {
-    border: "1px solid #dbe2ea",
+    border: "1px solid #e5e5e5",
     background: "#ffffff",
-    color: "#334155",
+    color: "#333333",
     padding: "11px 16px",
     borderRadius: "10px",
     cursor: "pointer",
@@ -1620,40 +1041,41 @@ const styles: Record<
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    color: "#64748b",
+    color: "#888888",
     fontSize: "13px",
     marginBottom: "6px",
   },
 
   title: {
     margin: 0,
-    fontSize: "30px",
+    fontSize: "28px",
     fontWeight: 850,
     letterSpacing: "-0.7px",
+    color: "#202124",
   },
 
   subtitle: {
     margin: "6px 0 0",
-    color: "#64748b",
-    fontSize: "15px",
+    color: "#777777",
+    fontSize: "14px",
   },
 
   clockBox: {
-    background: "#ffffff",
-    border: "1px solid #e2e8f0",
+    background: "#fafafa",
+    border: "1px solid #eeeeee",
     borderRadius: "11px",
     padding: "9px 13px",
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-end",
-    gap: "2px",
-    color: "#64748b",
+    gap: "3px",
+    color: "#777777",
     fontSize: "11px",
   },
 
   refreshButton: {
     border: "none",
-    background: "#0f172a",
+    background: RED,
     color: "#ffffff",
     padding: "12px 18px",
     borderRadius: "11px",
@@ -1674,30 +1096,27 @@ const styles: Record<
     marginBottom: "20px",
   },
 
-  errorIcon: {
-    fontSize: "20px",
-  },
-
   hero: {
     display: "flex",
     alignItems: "center",
     gap: "20px",
-    background:
-      "linear-gradient(135deg, #172554 0%, #1e3a8a 100%)",
-    color: "#ffffff",
+    background: "#ffffff",
+    color: "#202124",
     padding: "26px",
-    borderRadius: "20px",
+    border: "1px solid #e9e9e9",
+    borderLeft: `5px solid ${RED}`,
+    borderRadius: "18px",
     marginBottom: "28px",
-    boxShadow:
-      "0 18px 40px rgba(30, 58, 138, 0.16)",
+    boxShadow: "0 5px 18px rgba(0,0,0,0.035)",
+    flexWrap: "wrap",
   },
 
   heroIcon: {
     width: "65px",
     height: "65px",
     borderRadius: "17px",
-    background:
-      "rgba(255,255,255,0.12)",
+    background: "#f8eaea",
+    color: RED,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -1707,24 +1126,26 @@ const styles: Record<
 
   heroContent: {
     flex: 1,
+    minWidth: "220px",
   },
 
   heroLabel: {
     fontSize: "11px",
     fontWeight: 850,
     letterSpacing: "1.5px",
-    color: "#bfdbfe",
+    color: RED,
   },
 
   heroTitle: {
     margin: "6px 0",
     fontSize: "23px",
     fontWeight: 850,
+    color: "#202124",
   },
 
   heroText: {
     margin: 0,
-    color: "#dbeafe",
+    color: "#777777",
     fontSize: "14px",
     lineHeight: 1.6,
   },
@@ -1733,11 +1154,12 @@ const styles: Record<
     minWidth: "170px",
     padding: "15px",
     borderRadius: "14px",
-    background:
-      "rgba(255,255,255,0.09)",
+    background: "#faf5f5",
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-end",
+    color: "#777777",
+    fontSize: "12px",
   },
 
   sectionHeader: {
@@ -1748,39 +1170,40 @@ const styles: Record<
     margin: 0,
     fontSize: "21px",
     fontWeight: 800,
+    color: "#202124",
   },
 
   sectionSubtitle: {
     margin: "5px 0 0",
-    color: "#64748b",
+    color: "#888888",
     fontSize: "14px",
   },
 
   mainStatsGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(auto-fit, minmax(210px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
     gap: "15px",
     marginBottom: "22px",
   },
 
   directionCard: {
     background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderTop: "4px solid",
-    borderRadius: "16px",
+    border: "1px solid #e9e9e9",
+    borderTop: `3px solid ${RED}`,
+    borderRadius: "15px",
     padding: "18px",
     display: "flex",
     alignItems: "center",
     gap: "13px",
-    boxShadow:
-      "0 5px 18px rgba(15,23,42,0.045)",
+    boxShadow: "0 4px 15px rgba(0,0,0,0.025)",
   },
 
   directionIcon: {
     width: "50px",
     height: "50px",
     borderRadius: "14px",
+    background: "#f8eaea",
+    color: RED,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -1791,11 +1214,11 @@ const styles: Record<
   directionBody: {
     display: "flex",
     flexDirection: "column",
-    gap: "2px",
+    gap: "3px",
   },
 
   directionTitle: {
-    color: "#64748b",
+    color: "#777777",
     fontSize: "13px",
     fontWeight: 700,
   },
@@ -1803,21 +1226,22 @@ const styles: Record<
   directionValue: {
     fontSize: "25px",
     fontWeight: 850,
+    color: "#202124",
   },
 
   directionDescription: {
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "11px",
   },
 
   panel: {
     background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: "18px",
+    border: "1px solid #e9e9e9",
+    borderRadius: "17px",
     padding: "22px",
     marginBottom: "20px",
-    boxShadow:
-      "0 5px 18px rgba(15,23,42,0.045)",
+    boxShadow: "0 4px 15px rgba(0,0,0,0.025)",
+    minWidth: 0,
   },
 
   panelHeader: {
@@ -1826,47 +1250,49 @@ const styles: Record<
     alignItems: "flex-start",
     gap: "15px",
     marginBottom: "20px",
+    flexWrap: "wrap",
   },
 
   panelTitle: {
     margin: 0,
     fontSize: "18px",
     fontWeight: 800,
+    color: "#202124",
   },
 
   panelSubtitle: {
     margin: "5px 0 0",
-    color: "#64748b",
+    color: "#888888",
     fontSize: "13px",
   },
 
   panelBadge: {
     padding: "7px 11px",
     borderRadius: "999px",
-    background: "#eff6ff",
-    color: "#1d4ed8",
+    background: "#f8eaea",
+    color: RED,
     fontSize: "12px",
     fontWeight: 750,
   },
 
   indicatorsGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
     gap: "15px",
   },
 
   indicatorCard: {
-    border: "1px solid #e2e8f0",
-    borderRadius: "15px",
+    border: "1px solid #eeeeee",
+    borderRadius: "14px",
     padding: "17px",
-    background: "#f8fafc",
+    background: "#fafafa",
   },
 
   indicatorTop: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: "8px",
     marginBottom: "15px",
   },
 
@@ -1905,7 +1331,7 @@ const styles: Record<
 
   indicatorTitle: {
     display: "block",
-    color: "#64748b",
+    color: "#777777",
     fontSize: "12px",
     fontWeight: 700,
   },
@@ -1915,56 +1341,55 @@ const styles: Record<
     margin: "4px 0",
     fontSize: "25px",
     fontWeight: 850,
+    color: "#202124",
   },
 
   indicatorDescription: {
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "11px",
   },
 
   twoColumns: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(auto-fit, minmax(340px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
     gap: "20px",
   },
 
   bigPercentage: {
     fontSize: "26px",
     fontWeight: 850,
-    color: "#16a34a",
+    color: RED,
   },
 
   presenceBar: {
     height: "12px",
     borderRadius: "999px",
-    background: "#e2e8f0",
+    background: "#eeeeee",
     overflow: "hidden",
     marginBottom: "20px",
   },
 
   presenceBarFill: {
     height: "100%",
-    background:
-      "linear-gradient(90deg, #16a34a, #22c55e)",
+    background: "#16a34a",
     borderRadius: "999px",
     transition: "width 0.5s ease",
   },
 
   presenceStats: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(3, 1fr)",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: "10px",
   },
 
   miniStat: {
-    border: "1px solid #e2e8f0",
+    border: "1px solid #eeeeee",
     borderRadius: "12px",
     padding: "11px",
     display: "flex",
     alignItems: "center",
     gap: "8px",
+    minWidth: 0,
   },
 
   miniIcon: {
@@ -1973,83 +1398,85 @@ const styles: Record<
 
   miniLabel: {
     display: "block",
-    color: "#64748b",
+    color: "#888888",
     fontSize: "10px",
   },
 
   miniValue: {
     display: "block",
     fontSize: "16px",
+    color: "#202124",
+  },
+
+  helperText: {
+    color: "#999999",
+    fontSize: "11px",
+    lineHeight: 1.5,
+    margin: "12px 0 0",
   },
 
   moneyIcon: {
     width: "42px",
     height: "42px",
     borderRadius: "12px",
-    background: "#ecfdf5",
+    background: "#f8eaea",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: "20px",
   },
 
+  currencyBlock: {
+    border: "1px solid #eeeeee",
+    borderRadius: "13px",
+    padding: "13px",
+    marginBottom: "14px",
+    background: "#ffffff",
+  },
+
+  currencyHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: "10px",
+    flexWrap: "wrap",
+    color: RED_DARK,
+    fontSize: "13px",
+    marginBottom: "5px",
+  },
+
   financeRow: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: "13px 0",
-    borderBottom: "1px solid #f1f5f9",
-  },
-
-  financeLeft: {
-    display: "flex",
-    alignItems: "center",
     gap: "10px",
-    color: "#475569",
-    fontSize: "14px",
-  },
-
-  financeIcon: {
-    width: "32px",
-    height: "32px",
-    borderRadius: "9px",
-    background: "#f8fafc",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
+    padding: "11px 0",
+    borderBottom: "1px solid #f1f1f1",
+    color: "#666666",
+    fontSize: "13px",
   },
 
   financeValue: {
-    fontSize: "15px",
-    color: "#0f172a",
+    fontSize: "13px",
+    color: "#202124",
+    textAlign: "right",
   },
 
   financeDanger: {
-    color: "#dc2626",
-  },
-
-  paymentProgress: {
-    marginTop: "18px",
-  },
-
-  paymentProgressTop: {
-    display: "flex",
-    justifyContent: "space-between",
-    marginBottom: "7px",
-    color: "#64748b",
-    fontSize: "12px",
+    color: RED,
   },
 
   progressTrack: {
-    height: "9px",
-    background: "#e2e8f0",
+    height: "8px",
+    background: "#eeeeee",
     borderRadius: "999px",
     overflow: "hidden",
+    marginTop: "12px",
   },
 
   progressFill: {
     height: "100%",
-    background: "#16a34a",
+    background: RED,
     borderRadius: "999px",
     transition: "width 0.5s ease",
   },
@@ -2058,7 +1485,7 @@ const styles: Record<
     width: "42px",
     height: "42px",
     borderRadius: "12px",
-    background: "#eff6ff",
+    background: "#f8eaea",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -2067,8 +1494,7 @@ const styles: Record<
 
   academicGrid: {
     display: "grid",
-    gridTemplateColumns:
-      "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
     gap: "14px",
   },
 
@@ -2077,8 +1503,8 @@ const styles: Record<
     alignItems: "center",
     gap: "13px",
     padding: "17px",
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
+    background: "#fafafa",
+    border: "1px solid #eeeeee",
     borderRadius: "14px",
   },
 
@@ -2095,7 +1521,7 @@ const styles: Record<
 
   academicTitle: {
     display: "block",
-    color: "#64748b",
+    color: "#777777",
     fontSize: "12px",
     fontWeight: 700,
   },
@@ -2104,19 +1530,20 @@ const styles: Record<
     display: "block",
     fontSize: "21px",
     margin: "2px 0",
+    color: "#202124",
   },
 
   academicDescription: {
     display: "block",
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "11px",
   },
 
   activityBadge: {
     padding: "7px 11px",
     borderRadius: "999px",
-    background: "#f1f5f9",
-    color: "#475569",
+    background: "#f8eaea",
+    color: RED,
     fontSize: "12px",
     fontWeight: 750,
   },
@@ -2131,15 +1558,15 @@ const styles: Record<
     alignItems: "center",
     gap: "13px",
     padding: "14px 0",
-    borderBottom:
-      "1px solid #f1f5f9",
+    borderBottom: "1px solid #f1f1f1",
+    minWidth: 0,
   },
 
   activityIcon: {
     width: "42px",
     height: "42px",
     borderRadius: "12px",
-    background: "#f8fafc",
+    background: "#f8eaea",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -2152,10 +1579,12 @@ const styles: Record<
     display: "flex",
     flexDirection: "column",
     gap: "3px",
+    minWidth: 0,
+    overflowWrap: "anywhere",
   },
 
   activityDate: {
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "11px",
     whiteSpace: "nowrap",
   },
@@ -2163,7 +1592,7 @@ const styles: Record<
   emptyState: {
     textAlign: "center",
     padding: "35px 20px",
-    color: "#64748b",
+    color: "#777777",
   },
 
   emptyIcon: {
@@ -2175,10 +1604,11 @@ const styles: Record<
     display: "flex",
     alignItems: "center",
     gap: "17px",
-    background:
-      "linear-gradient(135deg, #ffffff, #f8fafc)",
-    border: "1px solid #e2e8f0",
-    borderRadius: "18px",
+    flexWrap: "wrap",
+    background: "#ffffff",
+    border: "1px solid #e9e9e9",
+    borderLeft: `4px solid ${RED}`,
+    borderRadius: "17px",
     padding: "21px",
     marginBottom: "20px",
   },
@@ -2187,15 +1617,21 @@ const styles: Record<
     width: "55px",
     height: "55px",
     borderRadius: "15px",
-    background: "#eff6ff",
+    background: "#f8eaea",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: "25px",
+    flexShrink: 0,
+  },
+
+  summaryContent: {
+    flex: 1,
+    minWidth: "180px",
   },
 
   summaryLabel: {
-    color: "#64748b",
+    color: RED,
     fontSize: "10px",
     fontWeight: 850,
     letterSpacing: "1px",
@@ -2204,18 +1640,19 @@ const styles: Record<
   summaryTitle: {
     margin: "4px 0",
     fontSize: "18px",
+    color: "#202124",
   },
 
   summaryText: {
     margin: 0,
-    color: "#64748b",
+    color: "#777777",
     fontSize: "13px",
   },
 
   summaryDate: {
     marginLeft: "auto",
     textAlign: "right",
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "11px",
   },
 
@@ -2226,7 +1663,7 @@ const styles: Record<
     flexWrap: "wrap",
     gap: "8px",
     padding: "18px 10px 4px",
-    color: "#94a3b8",
+    color: "#999999",
     fontSize: "12px",
   },
 
@@ -2237,9 +1674,8 @@ const styles: Record<
     borderRadius: "20px",
     padding: "40px",
     textAlign: "center",
-    border: "1px solid #e2e8f0",
-    boxShadow:
-      "0 20px 50px rgba(15,23,42,0.08)",
+    border: "1px solid #e9e9e9",
+    boxShadow: "0 20px 50px rgba(0,0,0,0.06)",
   },
 
   loadingIcon: {
@@ -2250,10 +1686,11 @@ const styles: Record<
   loadingTitle: {
     margin: 0,
     fontSize: "22px",
+    color: "#202124",
   },
 
   loadingText: {
-    color: "#64748b",
+    color: "#777777",
     fontSize: "14px",
     lineHeight: 1.6,
   },
@@ -2261,18 +1698,13 @@ const styles: Record<
   loader: {
     width: "35px",
     height: "35px",
-    border: "4px solid #e2e8f0",
-    borderTopColor: "#1d4ed8",
+    border: "4px solid #eeeeee",
+    borderTopColor: RED,
     borderRadius: "50%",
     margin: "20px auto 0",
-    animation:
-      "jmDirectionSpin 0.8s linear infinite",
+    animation: "jmDirectionSpin 0.8s linear infinite",
   },
 }
-
-// ============================================================
-// STYLES GLOBAUX
-// ============================================================
 
 const globalStyles = `
   * {

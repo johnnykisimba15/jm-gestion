@@ -83,7 +83,7 @@ type Presence = {
   id: string
   establishment_id?: string | null
   eleve_id?: string | null
-  date?: string | null
+  date_presence?: string | null
   statut?: string | null
   motif?: string | null
 }
@@ -270,266 +270,83 @@ export default function EspaceParent({
   const loadData = useCallback(async () => {
     setLoading(true)
     setError("")
-
     try {
-      const [
-        parentResult,
-        elevesResult,
-        classesResult,
-        notesResult,
-        matieresResult,
-        presencesResult,
-        paiementsResult,
-        fraisResult,
-        communiquesResult,
-        messagesResult,
-        documentsResult,
-      ] = await Promise.all([
-        supabase
-          .from("parents")
-          .select("*")
-          .eq("id", parentId)
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .maybeSingle(),
+      // 1) L'identité du parent et ses enfants sont chargés en premier.
+      const [parentResult, elevesResult] = await Promise.all([
+        supabase.from("parents").select("*")
+          .eq("id", parentId).eq("establishment_id", establishmentId).maybeSingle(),
+        supabase.from("eleves").select("*")
+          .eq("establishment_id", establishmentId).eq("parent_id", parentId)
+          .order("nom", { ascending: true }),
+      ])
+      if (parentResult.error) throw parentResult.error
+      if (elevesResult.error) throw elevesResult.error
+      if (!parentResult.data) throw new Error("Compte parent introuvable ou non autorisé.")
 
-        supabase
-          .from("eleves")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .eq("parent_id", parentId)
-          .order("nom", {
-            ascending: true,
-          }),
+      const loadedEleves = (elevesResult.data ?? []) as Eleve[]
+      const childIds = loadedEleves.map((child) => child.id)
+      const classIds = [...new Set(loadedEleves.map((child) => child.classe_id).filter(Boolean))] as string[]
 
-        supabase
-          .from("classes")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("nom", {
-            ascending: true,
-          }),
+      setParent(parentResult.data as Parent)
+      setEleves(loadedEleves)
+      if (!selectedEleveId && loadedEleves.length) setSelectedEleveId(loadedEleves[0].id)
 
-        supabase
-          .from("notes")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("created_at", {
-            ascending: false,
-          }),
+      // Pas d'enfant lié : ne pas lancer de requêtes non filtrées.
+      if (!childIds.length) {
+        setClasses([])
+        setNotes([]); setMatieres([]); setPresences([]); setPaiements([])
+        setFrais([]); setCommuniques([]); setMessages([]); setDocuments([])
+        return
+      }
 
-        supabase
-          .from("matieres")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("nom", {
-            ascending: true,
-          }),
-
-        supabase
-          .from("presences")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("date", {
-            ascending: false,
-          }),
-
-        supabase
-          .from("paiements")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .order("date_paiement", {
-            ascending: false,
-          }),
-
-        supabase
-          .from("frais_scolaires")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
+      const [classesResult, notesResult, matieresResult, presencesResult,
+        paiementsResult, fraisResult, communiquesResult, archivesResult] = await Promise.all([
+        supabase.from("classes").select("*").eq("establishment_id", establishmentId)
+          .in("id", classIds.length ? classIds : ["00000000-0000-0000-0000-000000000000"]),
+        supabase.from("notes").select("*").eq("establishment_id", establishmentId)
+          .in("eleve_id", childIds).order("created_at", { ascending: false }),
+        supabase.from("matieres").select("*").eq("establishment_id", establishmentId)
+          .order("nom", { ascending: true }),
+        supabase.from("presences").select("*").eq("establishment_id", establishmentId)
+          .in("eleve_id", childIds).order("date_presence", { ascending: false }),
+        supabase.from("paiements_scolaires").select("*").eq("establishment_id", establishmentId)
+          .in("eleve_id", childIds).order("date_paiement", { ascending: false }),
+        supabase.from("frais_scolaires").select("*").eq("establishment_id", establishmentId)
           .eq("actif", true),
-
-        supabase
-          .from("communiques")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .eq("statut", "publie")
-          .order(
-            "date_publication",
-            {
-              ascending: false,
-            },
-          ),
-
-        supabase
-          .from("messages_parents")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .eq("parent_id", parentId)
-          .order("created_at", {
-            ascending: false,
-          }),
-
-        supabase
-          .from("documents_scolaires")
-          .select("*")
-          .eq(
-            "establishment_id",
-            establishmentId,
-          )
-          .eq("parent_id", parentId)
-          .order("created_at", {
-            ascending: false,
-          }),
+        supabase.from("communiques").select("*").eq("establishment_id", establishmentId)
+          .eq("statut", "publie").in("classe_id", classIds.length ? classIds : ["00000000-0000-0000-0000-000000000000"])
+          .order("date_publication", { ascending: false }),
+        supabase.from("archives_documentaires").select("*").eq("establishment_id", establishmentId)
+          .in("eleve_id", childIds).order("date_document", { ascending: false }),
       ])
 
-      if (parentResult.error) {
-        throw parentResult.error
+      for (const result of [classesResult, notesResult, matieresResult, presencesResult,
+        paiementsResult, fraisResult, communiquesResult, archivesResult]) {
+        if (result.error) throw result.error
       }
 
-      if (elevesResult.error) {
-        throw elevesResult.error
-      }
-
-      if (classesResult.error) {
-        throw classesResult.error
-      }
-
-      if (notesResult.error) {
-        throw notesResult.error
-      }
-
-      if (matieresResult.error) {
-        throw matieresResult.error
-      }
-
-      if (presencesResult.error) {
-        throw presencesResult.error
-      }
-
-      if (paiementsResult.error) {
-        throw paiementsResult.error
-      }
-
-      if (fraisResult.error) {
-        throw fraisResult.error
-      }
-
-      if (communiquesResult.error) {
-        throw communiquesResult.error
-      }
-
-      if (messagesResult.error) {
-        throw messagesResult.error
-      }
-
-      if (documentsResult.error) {
-        throw documentsResult.error
-      }
-
-      setParent(
-        (parentResult.data ??
-          null) as Parent | null,
-      )
-
-      const loadedEleves =
-        (elevesResult.data ?? []) as Eleve[]
-
-      setEleves(loadedEleves)
-      setClasses(
-        (classesResult.data ??
-          []) as Classe[],
-      )
-
-      setNotes(
-        (notesResult.data ?? []) as Note[],
-      )
-
-      setMatieres(
-        (matieresResult.data ??
-          []) as Matiere[],
-      )
-
-      setPresences(
-        (presencesResult.data ??
-          []) as Presence[],
-      )
-
-      setPaiements(
-        (paiementsResult.data ??
-          []) as Paiement[],
-      )
-
-      setFrais(
-        (fraisResult.data ??
-          []) as Frais[],
-      )
-
-      setCommuniques(
-        (communiquesResult.data ??
-          []) as Communique[],
-      )
-
-      setMessages(
-        (messagesResult.data ??
-          []) as MessageParent[],
-      )
-
-      setDocuments(
-        (documentsResult.data ??
-          []) as DocumentScolaire[],
-      )
-
-      if (
-        !selectedEleveId &&
-        loadedEleves.length > 0
-      ) {
-        setSelectedEleveId(
-          loadedEleves[0].id,
-        )
-      }
+      setClasses((classesResult.data ?? []) as Classe[])
+      setNotes((notesResult.data ?? []) as Note[])
+      setMatieres((matieresResult.data ?? []) as Matiere[])
+      setPresences((presencesResult.data ?? []) as Presence[])
+      setPaiements((paiementsResult.data ?? []) as Paiement[])
+      setFrais((fraisResult.data ?? []) as Frais[])
+      setCommuniques((communiquesResult.data ?? []) as Communique[])
+      // archives_documentaires contient des métadonnées, pas de fichier_url.
+      setDocuments((archivesResult.data ?? []).map((item: any) => ({
+        id: item.id, establishment_id: item.establishment_id, eleve_id: item.eleve_id,
+        titre: item.objet || item.numero_document || "Document scolaire",
+        type_document: item.type_document, description: item.observation,
+        created_at: item.date_document,
+      })) as DocumentScolaire[])
+      setMessages([])
     } catch (err) {
       console.error(err)
-
-      setError(
-        "Impossible de charger l'espace parent. Vérifiez les tables Supabase utilisées par ce module.",
-      )
+      setError("Impossible de charger l'espace parent. Vérifiez la liaison du compte et les autorisations Supabase.")
     } finally {
       setLoading(false)
     }
-  }, [
-    establishmentId,
-    parentId,
-    selectedEleveId,
-  ])
+  }, [establishmentId, parentId, selectedEleveId])
 
   useEffect(() => {
     void loadData()
@@ -624,15 +441,9 @@ export default function EspaceParent({
   // ==========================================================
 
   const selectedDocuments = useMemo(() => {
-    if (!selectedEleveId) {
-      return documents
-    }
-
+    if (!selectedEleveId) return []
     return documents.filter(
-      (document) =>
-        !document.eleve_id ||
-        document.eleve_id ===
-          selectedEleveId,
+      (document) => document.eleve_id === selectedEleveId,
     )
   }, [documents, selectedEleveId])
 
@@ -788,59 +599,11 @@ export default function EspaceParent({
   // MARQUER MESSAGE COMME LU
   // ==========================================================
 
-  const markMessageAsRead = async (
-    message: MessageParent,
-  ) => {
-    if (message.date_lecture) {
-      setSelectedMessage(message)
-      return
-    }
-
-    try {
-      const now =
-        new Date().toISOString()
-
-      const { error: updateError } =
-        await supabase
-          .from("messages_parents")
-          .update({
-            date_lecture: now,
-            statut: "lu",
-            updated_at: now,
-          })
-          .eq("id", message.id)
-          .eq(
-            "parent_id",
-            parentId,
-          )
-
-      if (updateError) {
-        throw updateError
-      }
-
-      setMessages((current) =>
-        current.map((item) =>
-          item.id === message.id
-            ? {
-                ...item,
-                date_lecture: now,
-                statut: "lu",
-              }
-            : item,
-        ),
-      )
-
-      setSelectedMessage({
-        ...message,
-        date_lecture: now,
-        statut: "lu",
-      })
-    } catch (err) {
-      console.error(err)
-      setError(
-        "Impossible de marquer le message comme lu.",
-      )
-    }
+  const markMessageAsRead = async (message: MessageParent) => {
+    // La table messages_parents n'existe pas encore dans le schéma.
+    // Ne pas tenter une mise à jour fictive : les messages seront activés
+    // après création du module de messagerie sécurisé.
+    setSelectedMessage(message)
   }
 
   // ==========================================================
@@ -2377,7 +2140,7 @@ function PresenceSection({
                               }
                             >
                               {formatDate(
-                                presence.date,
+                                presence.date_presence,
                               )}
                             </td>
 

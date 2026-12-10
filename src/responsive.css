@@ -1,0 +1,362 @@
+
+/* =========================================================
+   JM GESTION — INTERFACE RESPONSIVE
+   Téléphone • Tablette • Ordinateur
+   Couleurs : Rouge • Noir • Blanc
+   ========================================================= */
+
+:root {
+  --jm-red: #8f1d1d;
+  --jm-red-dark: #5f0f0f;
+  --jm-red-light: #f4e2e2;
+  --jm-black: #171717;
+  --jm-white: #ffffff;
+  --jm-background: #f6f6f6;
+  --jm-border: #e5e5e5;
+  --jm-text: #242424;
+  --jm-muted: #6b7280;
+
+  --jm-radius: 12px;
+  --jm-shadow: 0 2px 10px rgb(0 0 0 / 6%);
+}
+
+/* Empêcher les débordements horizontaux */
+html {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  color: var(--jm-text);
+  background: var(--jm-background);
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Images et médias */
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+img,
+video {
+  height: auto;
+}
+
+/* Éléments de formulaire */
+input,
+select,
+textarea,
+button {
+  max-width: 100%;
+  font: inherit;
+}
+
+input,
+select,
+textarea {
+  min-width: 0;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Liens et focus clavier */
+a {
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--jm-red);
+  outline-offset: 2px;
+}
+
+/* =========================================================
+   TABLEAUX
+   ========================================================= */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 12px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+th {
+  color: var(--jm-black);
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  /*
+   * Autorise le défilement horizontal d'un tableau
+   * lorsque son contenu ne peut pas tenir sur mobile.
+   */
+  table {
+    min-width: 600px;
+  }
+
+  th,
+  td {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+}
+
+/* =========================================================
+   CARTES ET CONTENEURS
+   ========================================================= */
+
+.card,
+.dashboard-card,
+.stat-card,
+.panel,
+.modal-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card,
+.dashboard-card,
+.stat-card {
+  border-radius: var(--jm-radius);
+}
+
+/* Les grilles de cartes s'adaptent à la largeur disponible */
+.responsive-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1200px) {
+  .responsive-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .responsive-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .responsive-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* =========================================================
+   FORMULAIRES
+   ========================================================= */
+
+.responsive-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.responsive-form-grid > * {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .responsive-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* =========================================================
+   MENUS ET BARRES DE NAVIGATION
+   ========================================================= */
+
+.responsive-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.responsive-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .responsive-toolbar {
+    align-items: stretch;
+  }
+
+  .responsive-actions {
+    width: 100%;
+  }
+
+  .responsive-actions > button {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+}
+
+/* =========================================================
+   DÉFILEMENT DES TABLEAUX
+   Ajouter .table-responsive autour d'un tableau.
+   ========================================================= */
+
+.table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+}
+
+.table-responsive table {
+  min-width: 600px;
+}
+
+/* =========================================================
+   DIALOGUES ET FENÊTRES MODALES
+   ========================================================= */
+
+.modal,
+[role="dialog"] {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .modal,
+  [role="dialog"] {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* =========================================================
+   TYPOGRAPHIE RESPONSIVE
+   ========================================================= */
+
+h1 {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  font-size: clamp(1.05rem, 2vw, 1.3rem);
+  line-height: 1.35;
+}
+
+/* =========================================================
+   TABLETTE
+   ========================================================= */
+
+@media (min-width: 601px) and (max-width: 1024px) {
+  .page-content,
+  .main-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* =========================================================
+   TÉLÉPHONE
+   ========================================================= */
+
+@media (max-width: 600px) {
+  body {
+    font-size: 14px;
+  }
+
+  .page-content,
+  .main-content {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .page-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .page-header button {
+    min-height: 42px;
+  }
+
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-full-width {
+    width: 100% !important;
+  }
+}
+
+/* =========================================================
+   ACCESSIBILITÉ
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

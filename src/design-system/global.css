@@ -1,0 +1,264 @@
+
+/* ==========================================
+   JM GESTION — DESIGN GLOBAL RESPONSIVE
+   ========================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  width: 100%;
+  min-height: 100%;
+  background: var(--jm-background);
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--jm-background);
+  color: var(--jm-text);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  max-width: 100%;
+  font: inherit;
+}
+
+button {
+  transition:
+    background var(--jm-transition),
+    border-color var(--jm-transition),
+    box-shadow var(--jm-transition),
+    transform var(--jm-transition);
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--jm-primary);
+  outline-offset: 3px;
+}
+
+/* Boutons */
+.jm-btn,
+.jm-btn-primary {
+  border-radius: var(--jm-radius-md);
+  font-weight: 700;
+}
+
+.jm-btn-primary {
+  background: var(--jm-primary);
+  color: var(--jm-white);
+}
+
+.jm-btn-primary:hover:not(:disabled) {
+  background: var(--jm-primary-hover);
+}
+
+.jm-btn-secondary {
+  background: var(--jm-white);
+  color: var(--jm-text);
+  border-color: var(--jm-border);
+}
+
+/* Cartes */
+.jm-card,
+.jm-stat-card {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--jm-surface);
+  border: 1px solid var(--jm-border);
+  border-radius: var(--jm-radius-lg);
+  box-shadow: var(--jm-shadow-sm);
+}
+
+.jm-stat-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.jm-stat-accent {
+  border-top: 3px solid var(--jm-primary);
+}
+
+.jm-card-title {
+  color: var(--jm-black);
+}
+
+/* Pages */
+.jm-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--jm-background);
+  color: var(--jm-text);
+}
+
+.jm-page-title {
+  color: var(--jm-black);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.jm-page-description {
+  color: var(--jm-text-secondary);
+}
+
+/* Formulaires */
+.jm-input,
+.jm-select,
+.jm-textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--jm-radius-md);
+  background: var(--jm-white);
+}
+
+.jm-input:focus,
+.jm-select:focus,
+.jm-textarea:focus {
+  border-color: var(--jm-primary);
+  box-shadow: 0 0 0 3px rgb(143 29 29 / 12%);
+}
+
+/* Tableaux */
+.jm-table-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.jm-table thead {
+  background: var(--jm-primary-light);
+  color: var(--jm-black);
+}
+
+.jm-table tbody tr:hover {
+  background: #FAF5F5;
+}
+
+/* Navigation */
+.jm-sidebar .active,
+.jm-sidebar [aria-current="page"],
+.jm-tab-active {
+  color: var(--jm-primary);
+}
+
+/* Médias */
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+iframe {
+  max-width: 100%;
+}
+
+/* Contenus longs */
+p,
+h1,
+h2,
+h3,
+h4,
+td,
+th,
+label {
+  overflow-wrap: anywhere;
+}
+
+/* Écrans moyens */
+@media (max-width: 1024px) {
+  body {
+    font-size: 14px;
+  }
+
+  .jm-card,
+  .jm-stat-card {
+    min-width: 0;
+  }
+}
+
+/* Téléphones */
+@media (max-width: 768px) {
+  body {
+    font-size: 14px;
+  }
+
+  .jm-page {
+    padding: 12px;
+  }
+
+  .jm-card,
+  .jm-stat-card {
+    border-radius: var(--jm-radius-md);
+  }
+
+  .jm-page-title {
+    font-size: clamp(19px, 5vw, 23px);
+  }
+
+  .jm-table-container {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Très petits téléphones */
+@media (max-width: 380px) {
+  .jm-page {
+    padding: 9px;
+  }
+
+  .jm-page-title {
+    font-size: 19px;
+  }
+}
+
+/* Accessibilité : réduction des animations */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -17,9 +17,19 @@ interface AnnoncesProps {
   onBack: () => void
 }
 
+interface Classe {
+  id: string
+  nom: string
+  niveau: string | null
+  section: string | null
+  annee_scolaire: string | null
+  actif: boolean
+}
+
 interface Annonce {
   id: string
   establishment_id: string
+  classe_id: string | null
   titre: string
   contenu: string
   categorie: string
@@ -34,6 +44,7 @@ interface Annonce {
 }
 
 interface AnnonceForm {
+  classe_id: string
   titre: string
   contenu: string
   categorie: string
@@ -73,6 +84,7 @@ const NIVEAUX = [
 ]
 
 const DEFAULT_FORM: AnnonceForm = {
+  classe_id: "",
   titre: "",
   contenu: "",
   categorie: "Information",
@@ -191,6 +203,23 @@ function truncate(
   return `${text.substring(0, length)}…`
 }
 
+// Statut calculé à partir de l'activation et des dates.
+type AnnonceStatus = "archived" | "expired" | "scheduled" | "published"
+
+function getAnnonceStatus(annonce: Pick<Annonce, "actif" | "date_publication" | "date_expiration">, now = Date.now()): AnnonceStatus {
+  if (!annonce.actif) return "archived"
+
+  const publication = new Date(annonce.date_publication).getTime()
+  if (Number.isFinite(publication) && publication > now) return "scheduled"
+
+  if (annonce.date_expiration) {
+    const expiration = new Date(annonce.date_expiration).getTime()
+    if (Number.isFinite(expiration) && expiration <= now) return "expired"
+  }
+
+  return "published"
+}
+
 // ============================================================
 // COMPOSANT
 // ============================================================
@@ -204,6 +233,7 @@ export default function Annonces({
   // ----------------------------------------------------------
 
   const [annonces, setAnnonces] = useState<Annonce[]>([])
+  const [classes, setClasses] = useState<Classe[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [processingId, setProcessingId] =
@@ -219,6 +249,8 @@ export default function Annonces({
     useState("Toutes")
   const [filterNiveau, setFilterNiveau] =
     useState("Tous")
+  const [filterClasse, setFilterClasse] =
+    useState("Toutes")
 
   const [showForm, setShowForm] = useState(false)
   const [editingAnnonce, setEditingAnnonce] =
@@ -236,7 +268,43 @@ export default function Annonces({
 
   useEffect(() => {
     chargerAnnonces()
+    chargerClasses()
   }, [establishmentId])
+
+  // ==========================================================
+  // CHARGER LES CLASSES DE L'ÉTABLISSEMENT
+  // ==========================================================
+
+  async function chargerClasses() {
+    try {
+      const { data, error: classesError } = await supabase
+        .from("classes")
+        .select("id, nom, niveau, section, annee_scolaire, actif")
+        .eq("establishment_id", establishmentId)
+        .order("nom", { ascending: true })
+
+      if (classesError) throw classesError
+      setClasses((data || []) as Classe[])
+    } catch (err) {
+      console.error("Erreur chargement classes :", err)
+      setClasses([])
+      setError(
+        err instanceof Error
+          ? `Impossible de charger les classes : ${err.message}`
+          : "Impossible de charger les classes.",
+      )
+    }
+  }
+
+  function getClasseLabel(classeId: string | null | undefined) {
+    if (!classeId) return "Toutes les classes"
+    const classe = classes.find((item) => item.id === classeId)
+    if (!classe) return "Classe non disponible"
+    const details = [classe.niveau, classe.section, classe.annee_scolaire]
+      .filter(Boolean)
+      .join(" · ")
+    return details ? `${classe.nom} (${details})` : classe.nom
+  }
 
   // ==========================================================
   // CHARGER LES ANNONCES
@@ -290,38 +358,27 @@ export default function Annonces({
 
   const statistiques = useMemo(() => {
     const total = annonces.length
-
-    const actives = annonces.filter(
-      (annonce) => annonce.actif,
+    const publiees = annonces.filter(
+      (annonce) => getAnnonceStatus(annonce) === "published",
     ).length
-
-    const inactives = annonces.filter(
-      (annonce) => !annonce.actif,
+    const archivees = annonces.filter(
+      (annonce) => getAnnonceStatus(annonce) === "archived",
     ).length
-
+    const programmees = annonces.filter(
+      (annonce) => getAnnonceStatus(annonce) === "scheduled",
+    ).length
+    const expirees = annonces.filter(
+      (annonce) => getAnnonceStatus(annonce) === "expired",
+    ).length
     const importantes = annonces.filter(
       (annonce) => annonce.important,
     ).length
 
-    const expirees = annonces.filter(
-      (annonce) => {
-        if (!annonce.date_expiration) {
-          return false
-        }
-
-        return (
-          new Date(
-            annonce.date_expiration,
-          ).getTime() <
-          Date.now()
-        )
-      },
-    ).length
-
     return {
       total,
-      actives,
-      inactives,
+      publiees,
+      archivees,
+      programmees,
       importantes,
       expirees,
     }
@@ -352,6 +409,9 @@ export default function Annonces({
           annonce.niveau
             .toLowerCase()
             .includes(terme) ||
+          getClasseLabel(annonce.classe_id)
+            .toLowerCase()
+            .includes(terme) ||
           (annonce.auteur || "")
             .toLowerCase()
             .includes(terme)
@@ -366,16 +426,26 @@ export default function Annonces({
           annonce.niveau ===
             filterNiveau
 
+        const correspondClasse =
+          filterClasse === "Toutes" ||
+          (filterClasse === "Sans classe" && !annonce.classe_id) ||
+          annonce.classe_id === filterClasse
+
         let correspondStatut = true
 
-        if (filterStatut === "Actives") {
+        if (filterStatut === "Publiées") {
           correspondStatut =
-            annonce.actif
+            getAnnonceStatus(annonce) === "published"
         }
 
-        if (filterStatut === "Inactives") {
+        if (filterStatut === "Archivées") {
           correspondStatut =
-            !annonce.actif
+            getAnnonceStatus(annonce) === "archived"
+        }
+
+        if (filterStatut === "Programmées") {
+          correspondStatut =
+            getAnnonceStatus(annonce) === "scheduled"
         }
 
         if (filterStatut === "Importantes") {
@@ -385,17 +455,14 @@ export default function Annonces({
 
         if (filterStatut === "Expirées") {
           correspondStatut =
-            !!annonce.date_expiration &&
-            new Date(
-              annonce.date_expiration,
-            ).getTime() <
-              Date.now()
+            getAnnonceStatus(annonce) === "expired"
         }
 
         return (
           correspondRecherche &&
           correspondCategorie &&
           correspondNiveau &&
+          correspondClasse &&
           correspondStatut
         )
       },
@@ -406,6 +473,8 @@ export default function Annonces({
     filterCategorie,
     filterStatut,
     filterNiveau,
+    filterClasse,
+    classes,
   ])
 
   // ==========================================================
@@ -436,6 +505,7 @@ export default function Annonces({
     setEditingAnnonce(annonce)
 
     setForm({
+      classe_id: annonce.classe_id || "",
       titre: annonce.titre,
       contenu: annonce.contenu,
       categorie:
@@ -545,6 +615,7 @@ export default function Annonces({
       setSuccess("")
 
       const donnees = {
+        classe_id: form.classe_id || null,
         titre: form.titre.trim(),
         contenu: form.contenu.trim(),
         categorie: form.categorie,
@@ -665,13 +736,14 @@ export default function Annonces({
       setAnnonces((ancien) =>
         ancien.map((item) =>
           item.id === annonce.id
-            ? {
-                ...item,
-                actif:
-                  nouveauStatut,
-              }
+            ? { ...item, actif: nouveauStatut }
             : item,
         ),
+      )
+      setSelectedAnnonce((current) =>
+        current?.id === annonce.id
+          ? { ...current, actif: nouveauStatut }
+          : current,
       )
 
       setSuccess(
@@ -733,13 +805,14 @@ export default function Annonces({
       setAnnonces((ancien) =>
         ancien.map((item) =>
           item.id === annonce.id
-            ? {
-                ...item,
-                important:
-                  nouvelleValeur,
-              }
+            ? { ...item, important: nouvelleValeur }
             : item,
         ),
+      )
+      setSelectedAnnonce((current) =>
+        current?.id === annonce.id
+          ? { ...current, important: nouvelleValeur }
+          : current,
       )
 
       setSuccess(
@@ -833,45 +906,19 @@ export default function Annonces({
   // ÉTAT D'UNE ANNONCE
   // ==========================================================
 
-  function getEtatAnnonce(
-    annonce: Annonce,
-  ) {
-    if (!annonce.actif) {
-      return {
-        label: "Archivée",
-        style: styles.badgeInactive,
-      }
-    }
+  function getEtatAnnonce(annonce: Annonce) {
+    const status = getAnnonceStatus(annonce)
 
-    if (
-      annonce.date_expiration &&
-      new Date(
-        annonce.date_expiration,
-      ).getTime() <
-        Date.now()
-    ) {
-      return {
-        label: "Expirée",
-        style: styles.badgeExpired,
-      }
+    if (status === "archived") {
+      return { label: "Archivée", style: styles.badgeInactive }
     }
-
-    if (
-      new Date(
-        annonce.date_publication,
-      ).getTime() >
-      Date.now()
-    ) {
-      return {
-        label: "Programmée",
-        style: styles.badgeScheduled,
-      }
+    if (status === "expired") {
+      return { label: "Expirée", style: styles.badgeExpired }
     }
-
-    return {
-      label: "Publiée",
-      style: styles.badgeActive,
+    if (status === "scheduled") {
+      return { label: "Programmée", style: styles.badgeScheduled }
     }
+    return { label: "Publiée", style: styles.badgeActive }
   }
 
   // ==========================================================
@@ -904,6 +951,27 @@ export default function Annonces({
 
   return (
     <div style={styles.page}>
+      <style>{`
+        @media print {
+          @page { margin: 16mm; }
+          body * { visibility: hidden !important; }
+          .annonce-print-content,
+          .annonce-print-content * { visibility: visible !important; }
+          .annonce-print-content {
+            position: absolute !important;
+            inset: 0 auto auto 0 !important;
+            width: 100% !important;
+            max-width: none !important;
+            max-height: none !important;
+            overflow: visible !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+          }
+          .annonce-print-actions { display: none !important; }
+        }
+      `}</style>
       <div style={styles.container}>
 
         {/* ==================================================
@@ -927,12 +995,12 @@ export default function Annonces({
 
               <div>
                 <h1 style={styles.title}>
-                  Annonces
+                  Annonces et communications
                 </h1>
 
                 <p style={styles.subtitle}>
-                  Publiez les informations importantes
-                  de votre établissement.
+                  Centralisez les informations, avis et communications
+                  destinés aux membres de votre établissement.
                 </p>
               </div>
             </div>
@@ -1044,7 +1112,28 @@ export default function Annonces({
               </span>
 
               <strong style={styles.statValue}>
-                {statistiques.actives}
+                {statistiques.publiees}
+              </strong>
+            </div>
+          </div>
+
+          <div style={styles.statCard}>
+            <div
+              style={{
+                ...styles.statIcon,
+                background: "#fff7ed",
+                color: "#c2410c",
+              }}
+            >
+              🗓️
+            </div>
+
+            <div>
+              <span style={styles.statLabel}>
+                Programmées
+              </span>
+              <strong style={styles.statValue}>
+                {statistiques.programmees}
               </strong>
             </div>
           </div>
@@ -1156,12 +1245,16 @@ export default function Annonces({
               Tous les statuts
             </option>
 
-            <option value="Actives">
+            <option value="Publiées">
               Publiées
             </option>
 
-            <option value="Inactives">
+            <option value="Archivées">
               Archivées
+            </option>
+
+            <option value="Programmées">
+              Programmées
             </option>
 
             <option value="Importantes">
@@ -1194,6 +1287,20 @@ export default function Annonces({
             )}
           </select>
 
+          <select
+            value={filterClasse}
+            onChange={(event) => setFilterClasse(event.target.value)}
+            style={styles.select}
+          >
+            <option value="Toutes">Toutes les classes</option>
+            <option value="Sans classe">Annonces générales</option>
+            {classes.map((classe) => (
+              <option key={classe.id} value={classe.id}>
+                {classe.nom}{classe.section ? ` · ${classe.section}` : ""}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => {
@@ -1205,6 +1312,7 @@ export default function Annonces({
                 "Toutes",
               )
               setFilterNiveau("Tous")
+              setFilterClasse("Toutes")
             }}
             style={styles.resetButton}
           >
@@ -1219,7 +1327,7 @@ export default function Annonces({
         <div style={styles.listHeader}>
           <div>
             <h2 style={styles.listTitle}>
-              Liste des annonces
+              Liste des annonces et communications
             </h2>
 
             <p style={styles.listSubtitle}>
@@ -1249,12 +1357,12 @@ export default function Annonces({
             </div>
 
             <h3>
-              Aucune annonce trouvée
+              Aucune annonce ou communication trouvée
             </h3>
 
             <p>
               {annonces.length === 0
-                ? "Commencez par créer votre première annonce."
+                ? "Commencez par créer votre première annonce ou communication."
                 : "Aucune annonce ne correspond aux filtres sélectionnés."}
             </p>
 
@@ -1379,6 +1487,10 @@ export default function Annonces({
                       <span>
                         👥{" "}
                         {annonce.niveau}
+                      </span>
+
+                      <span>
+                        🏫 {getClasseLabel(annonce.classe_id)}
                       </span>
 
                       {annonce.auteur && (
@@ -1646,6 +1758,36 @@ export default function Annonces({
                       styles.formGroup
                     }
                   >
+                    <label style={styles.label}>
+                      Classe destinataire
+                    </label>
+
+                    <select
+                      value={form.classe_id}
+                      onChange={(event) =>
+                        changerChamp("classe_id", event.target.value)
+                      }
+                      style={styles.input}
+                    >
+                      <option value="">Toutes les classes (annonce générale)</option>
+                      {classes.filter((classe) => classe.actif).map((classe) => (
+                        <option key={classe.id} value={classe.id}>
+                          {classe.nom}
+                          {classe.niveau ? ` · ${classe.niveau}` : ""}
+                          {classe.section ? ` · ${classe.section}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <small style={{ color: "#64748b", fontSize: "11px" }}>
+                      Laissez « Toutes les classes » pour une communication générale.
+                    </small>
+                  </div>
+
+                  <div
+                    style={
+                      styles.formGroup
+                    }
+                  >
                     <label
                       style={
                         styles.label
@@ -1877,6 +2019,7 @@ export default function Annonces({
             }}
           >
             <div
+              className="annonce-print-content"
               style={
                 styles.detailModal
               }
@@ -1948,6 +2091,10 @@ export default function Annonces({
                     selectedAnnonce.niveau
                   }
                 </span>
+
+                <span style={styles.classBadge}>
+                  🏫 {getClasseLabel(selectedAnnonce.classe_id)}
+                </span>
               </div>
 
               <h2
@@ -1998,10 +2145,19 @@ export default function Annonces({
               </div>
 
               <div
+                className="annonce-print-actions"
                 style={
                   styles.detailActions
                 }
               >
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  style={styles.secondaryButton}
+                >
+                  🖨️ Imprimer
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -2132,14 +2288,14 @@ const styles: Record<
     height: "58px",
     borderRadius: "16px",
     background:
-      "linear-gradient(135deg, #2563eb, #4f46e5)",
+      "linear-gradient(135deg, #b91c1c, #dc2626)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     color: "#ffffff",
     fontSize: "28px",
     boxShadow:
-      "0 12px 25px rgba(37,99,235,0.22)",
+      "0 12px 25px rgba(185,28,28,0.20)",
   },
 
   title: {
@@ -2159,14 +2315,14 @@ const styles: Record<
     border: "none",
     borderRadius: "12px",
     background:
-      "linear-gradient(135deg, #2563eb, #4f46e5)",
+      "linear-gradient(135deg, #b91c1c, #dc2626)",
     color: "#ffffff",
     padding: "12px 17px",
     fontSize: "13px",
     fontWeight: 800,
     cursor: "pointer",
     boxShadow:
-      "0 7px 18px rgba(37,99,235,0.22)",
+      "0 7px 18px rgba(185,28,28,0.20)",
   },
 
   // ----------------------------------------------------------
@@ -2261,7 +2417,7 @@ const styles: Record<
   filterCard: {
     display: "grid",
     gridTemplateColumns:
-      "minmax(220px, 1.5fr) repeat(3, minmax(150px, 1fr)) auto",
+      "repeat(auto-fit, minmax(155px, 1fr))",
     gap: "10px",
     alignItems: "center",
     background: "#ffffff",
@@ -2394,8 +2550,8 @@ const styles: Record<
     alignItems: "center",
     padding: "5px 8px",
     borderRadius: "999px",
-    background: "#eff6ff",
-    color: "#1d4ed8",
+    background: "#fee2e2",
+    color: "#b91c1c",
     fontSize: "10px",
     fontWeight: 800,
   },
@@ -2440,6 +2596,17 @@ const styles: Record<
     borderRadius: "999px",
     background: "#fef3c7",
     color: "#92400e",
+    fontSize: "10px",
+    fontWeight: 800,
+  },
+
+  classBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "5px 8px",
+    borderRadius: "999px",
+    background: "#f1f5f9",
+    color: "#334155",
     fontSize: "10px",
     fontWeight: 800,
   },
@@ -2524,8 +2691,8 @@ const styles: Record<
   editButton: {
     border: "1px solid #bfdbfe",
     borderRadius: "9px",
-    background: "#eff6ff",
-    color: "#1d4ed8",
+    background: "#fee2e2",
+    color: "#b91c1c",
     padding: "8px 10px",
     fontSize: "11px",
     fontWeight: 700,
@@ -2766,7 +2933,7 @@ const styles: Record<
     border: "none",
     borderRadius: "10px",
     background:
-      "linear-gradient(135deg, #2563eb, #4f46e5)",
+      "linear-gradient(135deg, #b91c1c, #dc2626)",
     color: "#ffffff",
     padding: "11px 16px",
     fontSize: "12px",
@@ -2789,8 +2956,8 @@ const styles: Record<
     display: "inline-flex",
     padding: "7px 10px",
     borderRadius: "999px",
-    background: "#eff6ff",
-    color: "#1d4ed8",
+    background: "#fee2e2",
+    color: "#b91c1c",
     fontSize: "11px",
     fontWeight: 800,
   },

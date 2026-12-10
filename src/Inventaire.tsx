@@ -132,6 +132,15 @@ function formatMoney(
   })} ${devise}`
 }
 
+function escapeHtml(value: string | number | null | undefined) {
+  return String(value ?? "—")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
 function formatQuantity(
   value: number,
 ) {
@@ -591,178 +600,87 @@ export default function Inventaire({
   // IMPRESSION
   // ==========================================================
 
-  function printInventory() {
-    const popup =
-      window.open(
-        "",
-        "_blank",
-        "width=1100,height=750",
-      )
+  function printInventory(mode: "print" | "pdf" = "print") {
+    const popup = window.open("", "_blank", "width=1100,height=750")
 
     if (!popup) {
-      alert(
-        "Veuillez autoriser les fenêtres pop-up.",
-      )
+      alert("Veuillez autoriser les fenêtres pop-up pour imprimer ou enregistrer le PDF.")
       return
     }
 
-    const rows =
-      filteredItems
-        .map((item) => {
-          const total =
-            numberValue(
-              item.quantite,
-            ) *
-            numberValue(
-              item.prix_unitaire,
-            )
+    const rows = filteredItems.map((item) => {
+      const total = numberValue(item.quantite) * numberValue(item.prix_unitaire)
+      return `
+        <tr>
+          <td>${escapeHtml(item.code)}</td>
+          <td><strong>${escapeHtml(item.designation)}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ""}</td>
+          <td>${escapeHtml(item.categorie)}</td>
+          <td>${escapeHtml(formatQuantity(numberValue(item.quantite)))} ${escapeHtml(item.unite)}</td>
+          <td>${escapeHtml(formatQuantity(numberValue(item.seuil_minimum)))}</td>
+          <td>${escapeHtml(formatMoney(numberValue(item.prix_unitaire), item.devise))}</td>
+          <td><strong>${escapeHtml(formatMoney(total, item.devise))}</strong></td>
+          <td>${escapeHtml(item.emplacement)}</td>
+          <td>${escapeHtml(item.statut.replace(/_/g, " "))}</td>
+        </tr>
+      `
+    }).join("")
 
-          return `
-            <tr>
-              <td>${item.code ?? "-"}</td>
-              <td>${item.designation}</td>
-              <td>${item.categorie}</td>
-              <td>${item.quantite} ${item.unite}</td>
-              <td>${item.seuil_minimum}</td>
-              <td>${formatMoney(
-                item.prix_unitaire,
-                item.devise,
-              )}</td>
-              <td>${formatMoney(
-                total,
-                item.devise,
-              )}</td>
-              <td>${item.statut}</td>
-            </tr>
-          `
-        })
-        .join("")
+    const dateImpression = new Date().toLocaleString("fr-FR")
+    const totalCDF = formatMoney(stats.valeurCDF, "CDF")
+    const totalUSD = formatMoney(stats.valeurUSD, "USD")
 
-    popup.document.write(`
-      <!DOCTYPE html>
-
+    popup.document.open()
+    popup.document.write(`<!DOCTYPE html>
       <html lang="fr">
-
       <head>
         <meta charset="UTF-8" />
-
-        <title>
-          Inventaire - JM GESTION
-        </title>
-
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>${mode === "pdf" ? "Export PDF" : "Inventaire"} - JM SCHOOL</title>
         <style>
-
-          * {
-            box-sizing: border-box;
-          }
-
-          body {
-            font-family: Arial, sans-serif;
-            padding: 30px;
-            color: #172033;
-          }
-
-          h1 {
-            margin: 0;
-          }
-
-          .subtitle {
-            color: #64748b;
-            margin-top: 6px;
-          }
-
-          .date {
-            margin-top: 15px;
-            font-size: 12px;
-            color: #64748b;
-          }
-
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 25px;
-          }
-
-          th,
-          td {
-            border: 1px solid #d1d5db;
-            padding: 8px;
-            font-size: 11px;
-          }
-
-          th {
-            background: #f1f5f9;
-            text-align: left;
-          }
-
-          .footer {
-            margin-top: 35px;
-            text-align: center;
-            color: #64748b;
-            font-size: 11px;
-          }
-
+          * { box-sizing: border-box; }
+          body { font-family: Arial, sans-serif; color: #202938; margin: 0; padding: 25px; }
+          .top { border-bottom: 3px solid #8F1D1D; padding-bottom: 14px; }
+          .brand { color: #8F1D1D; font-size: 12px; font-weight: 800; letter-spacing: 1.5px; }
+          h1 { margin: 7px 0 4px; font-size: 24px; }
+          .subtitle, .date { color: #64748b; font-size: 12px; }
+          .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin: 18px 0; }
+          .stat { border: 1px solid #dbe1e8; border-radius: 7px; padding: 10px; }
+          .stat span { display: block; color: #64748b; font-size: 10px; margin-bottom: 5px; }
+          .stat strong { font-size: 13px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+          th, td { border: 1px solid #d7dde5; padding: 7px; font-size: 9px; text-align: left; vertical-align: top; }
+          th { background: #F4E2E2; color: #5F0F0F; text-transform: uppercase; font-size: 8px; }
+          td small { display: block; color: #64748b; margin-top: 3px; }
+          .empty { padding: 25px; text-align: center; color: #64748b; }
+          .footer { margin-top: 25px; border-top: 1px solid #dbe1e8; padding-top: 9px; text-align: center; color: #64748b; font-size: 9px; }
+          @page { size: A4 landscape; margin: 12mm; }
+          @media print { body { padding: 0; } }
         </style>
-
       </head>
-
       <body>
-
-        <h1>
-          JM GESTION
-        </h1>
-
-        <div class="subtitle">
-          État de l'inventaire
+        <div class="top">
+          <div class="brand">JM SCHOOL • GESTION SCOLAIRE</div>
+          <h1>État général de l'inventaire</h1>
+          <div class="subtitle">Matériel et biens de l'établissement</div>
+          <div class="date">Document généré le ${escapeHtml(dateImpression)} · ${filteredItems.length} article(s)</div>
         </div>
-
-        <div class="date">
-          Impression :
-          ${new Date().toLocaleDateString(
-            "fr-FR",
-          )}
+        <div class="stats">
+          <div class="stat"><span>ARTICLES</span><strong>${stats.totalArticles}</strong></div>
+          <div class="stat"><span>QUANTITÉ TOTALE</span><strong>${escapeHtml(formatQuantity(stats.totalQuantite))}</strong></div>
+          <div class="stat"><span>VALEUR CDF</span><strong>${escapeHtml(totalCDF)}</strong></div>
+          <div class="stat"><span>VALEUR USD</span><strong>${escapeHtml(totalUSD)}</strong></div>
         </div>
-
-        <table>
-
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Désignation</th>
-              <th>Catégorie</th>
-              <th>Quantité</th>
-              <th>Seuil</th>
-              <th>Prix unitaire</th>
-              <th>Valeur</th>
-              <th>Statut</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            ${rows}
-          </tbody>
-
-        </table>
-
-        <div class="footer">
-          Document généré par JM GESTION
-        </div>
-
-        <script>
-          window.onload = function() {
-            window.print();
-          }
-        </script>
-
+        ${filteredItems.length ? `<table>
+          <thead><tr><th>Code</th><th>Désignation</th><th>Catégorie</th><th>Quantité</th><th>Seuil</th><th>Prix unitaire</th><th>Valeur totale</th><th>Emplacement</th><th>Statut</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>` : `<div class="empty">Aucun article à imprimer avec les filtres actuels.</div>`}
+        <div class="footer">JM SCHOOL · Document d'inventaire · ${escapeHtml(dateImpression)}</div>
+        <script>window.addEventListener("load", function () { window.setTimeout(function () { window.print(); }, 300); });</script>
       </body>
-
-      </html>
-    `)
-
+      </html>`)
     popup.document.close()
   }
 
-  // ==========================================================
   // FILTRAGE
   // ==========================================================
 
@@ -951,10 +869,19 @@ export default function Inventaire({
 
           <button
             type="button"
-            onClick={printInventory}
+            onClick={() => printInventory("print")}
             style={styles.secondaryButton}
           >
             🖨️ Imprimer
+          </button>
+
+          <button
+            type="button"
+            onClick={() => printInventory("pdf")}
+            style={styles.downloadButton}
+            title="Choisir Enregistrer au format PDF dans la fenêtre d'impression"
+          >
+            ⬇️ Télécharger PDF
           </button>
 
           <button
@@ -2386,6 +2313,16 @@ const styles: Record<
     padding: "11px 15px",
     cursor: "pointer",
     fontWeight: 700,
+  },
+
+  downloadButton: {
+    border: "1px solid #8F1D1D",
+    background: "#F4E2E2",
+    color: "#5F0F0F",
+    borderRadius: "11px",
+    padding: "11px 15px",
+    cursor: "pointer",
+    fontWeight: 800,
   },
 
   refreshButton: {

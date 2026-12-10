@@ -1,6 +1,8 @@
 import {
   useEffect,
+  useRef,
   useState,
+  type ChangeEvent,
   type CSSProperties,
   type ReactNode,
 } from "react"
@@ -99,6 +101,12 @@ export default function Parametres({
 
   const [saving, setSaving] =
     useState(false)
+
+  const [uploadingLogo, setUploadingLogo] =
+    useState(false)
+
+  const logoInputRef =
+    useRef<HTMLInputElement | null>(null)
 
   const [message, setMessage] =
     useState("")
@@ -238,6 +246,87 @@ export default function Parametres({
 
     setMessage("")
     setError("")
+  }
+
+  // ==========================================================
+  // IMPORTER LE LOGO DANS SUPABASE STORAGE
+  // ==========================================================
+
+  async function importerLogo(
+    event: ChangeEvent<HTMLInputElement>
+  ) {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+
+    if (!file) return
+
+    const formatsAutorises = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+    ]
+
+    if (!formatsAutorises.includes(file.type)) {
+      setError("Format non accepté. Utilise une image PNG, JPG ou WEBP.")
+      return
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Le logo ne doit pas dépasser 3 Mo.")
+      return
+    }
+
+    const extension =
+      file.type === "image/png"
+        ? "png"
+        : file.type === "image/webp"
+          ? "webp"
+          : "jpg"
+
+    setUploadingLogo(true)
+    setError("")
+    setMessage("")
+
+    const chemin = `${establishmentId}/logo.${extension}`
+
+    try {
+      const { error: uploadError } =
+        await supabase.storage
+          .from("logos-etablissements")
+          .upload(chemin, file, {
+            cacheControl: "3600",
+            upsert: true,
+            contentType: file.type,
+          })
+
+      if (uploadError) {
+        console.error("Erreur import logo :", uploadError)
+        setError(
+          "Impossible d'importer le logo. Vérifie que le stockage « logos-etablissements » existe et que les autorisations sont configurées."
+        )
+        return
+      }
+
+      const { data } = supabase.storage
+        .from("logos-etablissements")
+        .getPublicUrl(chemin)
+
+      updateField(
+        "logo_url",
+        `${data.publicUrl}?v=${Date.now()}`
+      )
+      setMessage("Logo importé. Clique sur « Enregistrer » pour appliquer les paramètres.")
+    } catch (uploadException) {
+      console.error("Erreur import logo :", uploadException)
+      setError("Une erreur inattendue est survenue pendant l'importation du logo.")
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
+
+  function supprimerLogo() {
+    updateField("logo_url", "")
+    setMessage("Logo retiré de la configuration. Enregistre les paramètres pour confirmer.")
   }
 
   // ==========================================================
@@ -779,7 +868,7 @@ export default function Parametres({
             className="jm-param-save"
             style={styles.saveButton}
             onClick={enregistrer}
-            disabled={saving}
+            disabled={saving || uploadingLogo}
           >
             {saving
               ? "Enregistrement..."
@@ -1205,7 +1294,15 @@ export default function Parametres({
 
               <div style={styles.invoicePreview}>
                 <div style={styles.invoiceHeader}>
-                  <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    {form.logo_url && (
+                      <img
+                        src={form.logo_url}
+                        alt="Logo de l'établissement"
+                        style={{ width: 54, height: 54, objectFit: "contain" }}
+                      />
+                    )}
+                    <div>
                     <strong>
                       {form.nom ||
                         "Nom de l'établissement"}
@@ -1215,6 +1312,7 @@ export default function Parametres({
                       {form.adresse ||
                         "Adresse de l'établissement"}
                     </small>
+                    </div>
                   </div>
 
                   <div style={styles.invoiceNumber}>
@@ -1398,33 +1496,100 @@ export default function Parametres({
               title="Apparence"
               description="Personnalisez l'identité visuelle de votre établissement."
             >
-              <Field
-                label="URL du logo"
-                value={form.logo_url}
-                onChange={(value) =>
-                  updateField(
-                    "logo_url",
-                    value
-                  )
-                }
-                placeholder="https://..."
-              />
+              <div
+                style={{
+                  marginBottom: 24,
+                  padding: 22,
+                  border: "1px solid #E2E8F0",
+                  borderRadius: 16,
+                  background: "#F8FAFC",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    marginBottom: 18,
+                  }}
+                >
+                  <div>
+                    <strong style={{ display: "block", fontSize: 16, color: "#172033" }}>
+                      Logo de l'établissement
+                    </strong>
+                    <p style={{ margin: "5px 0 0", fontSize: 12, color: "#64748B" }}>
+                      Identité visuelle de votre établissement.
+                    </p>
+                  </div>
+                  <span style={{ padding: "6px 10px", borderRadius: 20, background: "#E0E7FF", color: "#3730A3", fontSize: 11, fontWeight: 800 }}>
+                    PNG · JPG · WEBP
+                  </span>
+                </div>
 
-              {form.logo_url && (
-                <div style={styles.logoPreview}>
-                  <img
-                    src={form.logo_url}
-                    alt="Logo"
-                    style={
-                      styles.logoImage
-                    }
-                    onError={(event) => {
-                      event.currentTarget.style.display =
-                        "none"
-                    }}
+                <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+                  <div style={{ width: 140, height: 120, display: "flex", alignItems: "center", justifyContent: "center", background: "#FFFFFF", border: "1px dashed #CBD5E1", borderRadius: 14, padding: 12, boxSizing: "border-box" }}>
+                    {form.logo_url ? (
+                      <img
+                        src={form.logo_url}
+                        alt="Logo de l'établissement"
+                        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                      />
+                    ) : (
+                      <div style={{ textAlign: "center", color: "#94A3B8" }}>
+                        <div style={{ fontSize: 32 }}>🏫</div>
+                        <small>Aucun logo</small>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <strong style={{ color: "#1E293B" }}>
+                      {form.logo_url ? "Logo actuel" : "Ajouter votre logo"}
+                    </strong>
+                    <p style={{ fontSize: 12, color: "#64748B", lineHeight: 1.5 }}>
+                      Choisis une image nette de 3 Mo maximum. Elle sera utilisée dans l'identité visuelle et l'aperçu des factures.
+                    </p>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={importerLogo}
+                      style={{ display: "none" }}
+                    />
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        disabled={uploadingLogo}
+                        onClick={() => logoInputRef.current?.click()}
+                        style={{ border: "none", background: "#172554", color: "#FFFFFF", padding: "11px 15px", borderRadius: 9, fontWeight: 800, cursor: uploadingLogo ? "wait" : "pointer", opacity: uploadingLogo ? 0.7 : 1 }}
+                      >
+                        {uploadingLogo ? "Importation..." : form.logo_url ? "↻ Remplacer le logo" : "＋ Ajouter un logo"}
+                      </button>
+                      {form.logo_url && (
+                        <button
+                          type="button"
+                          disabled={uploadingLogo}
+                          onClick={supprimerLogo}
+                          style={{ border: "1px solid #FECACA", background: "#FFF7F7", color: "#B42318", padding: "10px 14px", borderRadius: 9, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          Supprimer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 18 }}>
+                  <Field
+                    label="Ou saisir directement l'URL du logo"
+                    value={form.logo_url}
+                    onChange={(value) => updateField("logo_url", value)}
+                    placeholder="https://..."
                   />
                 </div>
-              )}
+              </div>
 
               <div
                 className="jm-param-form-grid"

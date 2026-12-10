@@ -29,9 +29,7 @@ export async function getCurrentUserAccess(): Promise<UserAccess | null> {
     return null
   }
 
-  const role =
-    user.app_metadata?.role ??
-    null
+  const role = user.app_metadata?.role ?? null
 
   return {
     userId: user.id,
@@ -40,7 +38,6 @@ export async function getCurrentUserAccess(): Promise<UserAccess | null> {
     isSuperAdmin: role === "super_admin",
   }
 }
-
 
 export async function getCurrentEstablishment(): Promise<UserEstablishment | null> {
   const {
@@ -73,7 +70,6 @@ export async function getCurrentEstablishment(): Promise<UserEstablishment | nul
       "Erreur récupération établissement :",
       error.message
     )
-
     return null
   }
 

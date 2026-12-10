@@ -397,7 +397,6 @@ function createBasicUserPermissions(): PermissionsMap {
 
   return permissions
 }
-
 function getPresetPermissions(
   code: string,
 ): PermissionsMap {
@@ -839,8 +838,7 @@ export default function RolesPermissions({
 
     await loadRoles()
   }
-
-  // ==========================================================
+      // ==========================================================
   // PERMISSIONS
   // ==========================================================
 
@@ -858,8 +856,15 @@ export default function RolesPermissions({
   }
 
   function closePermissions() {
+    const isTemporary = selectedRole?.id === "temporary"
+
     setShowPermissions(false)
     setSelectedRole(null)
+
+    // Revenir au formulaire sans perdre les données du nouveau rôle.
+    if (isTemporary) {
+      setShowForm(true)
+    }
   }
 
   function updatePermission(
@@ -867,18 +872,19 @@ export default function RolesPermissions({
     permissionKey: keyof PermissionSet,
     value: boolean,
   ) {
-    if (!selectedRole) return
+    setSelectedRole((previous) => {
+      if (!previous) return previous
 
-    setSelectedRole({
-      ...selectedRole,
-      permissions: {
-        ...selectedRole.permissions,
-        [moduleKey]: {
-          ...selectedRole
-            .permissions[moduleKey],
-          [permissionKey]: value,
+      return {
+        ...previous,
+        permissions: {
+          ...previous.permissions,
+          [moduleKey]: {
+            ...(previous.permissions[moduleKey] || emptyPermission()),
+            [permissionKey]: value,
+          },
         },
-      },
+      }
     })
   }
 
@@ -890,22 +896,24 @@ export default function RolesPermissions({
     permissionKey: keyof PermissionSet,
     value: boolean,
   ) {
-    if (!selectedRole) return
+    setSelectedRole((previous) => {
+      if (!previous) return previous
 
-    const updated = {
-      ...selectedRole.permissions,
-    }
-
-    MODULES.forEach((module) => {
-      updated[module.key] = {
-        ...updated[module.key],
-        [permissionKey]: value,
+      const updated = {
+        ...previous.permissions,
       }
-    })
 
-    setSelectedRole({
-      ...selectedRole,
-      permissions: updated,
+      MODULES.forEach((module) => {
+        updated[module.key] = {
+          ...(updated[module.key] || emptyPermission()),
+          [permissionKey]: value,
+        }
+      })
+
+      return {
+        ...previous,
+        permissions: updated,
+      }
     })
   }
 
@@ -915,6 +923,20 @@ export default function RolesPermissions({
 
   async function savePermissions() {
     if (!selectedRole) return
+
+    // Nouveau rôle : conserver les permissions dans le formulaire.
+    // saveRole() enregistrera ensuite le rôle et ses permissions ensemble.
+    if (selectedRole.id === "temporary") {
+      setFormPermissions(
+        normalizePermissions(selectedRole.permissions),
+      )
+      setShowPermissions(false)
+      setSelectedRole(null)
+      setShowForm(true)
+      setError("")
+      setSuccess("Permissions configurées. Elles seront enregistrées avec le nouveau rôle.")
+      return
+    }
 
     setSaving(true)
     setError("")
@@ -1080,8 +1102,7 @@ export default function RolesPermissions({
           ＋ Nouveau rôle
         </button>
       </div>
-
-      {/* ======================================================
+            {/* ======================================================
           MESSAGES
       ====================================================== */}
 
@@ -1769,8 +1790,7 @@ export default function RolesPermissions({
                   />
                 </div>
               </div>
-
-              <div
+                            <div
                 style={
                   styles.permissionPreview
                 }
@@ -2183,8 +2203,7 @@ export default function RolesPermissions({
                                   </div>
                                 </div>
                               </td>
-
-                              {(
+                                                            {(
                                 [
                                   "consulter",
                                   "ajouter",
@@ -2575,8 +2594,7 @@ const styles: Record<
     color: "#172033",
     lineHeight: 1.1,
   },
-
-  statDescription: {
+    statDescription: {
     fontSize: "11px",
     color: "#8b95a5",
   },
@@ -2974,7 +2992,6 @@ const styles: Record<
     color: "#1f2937",
     background: "#ffffff",
   },
-
   textarea: {
     width: "100%",
     boxSizing: "border-box",

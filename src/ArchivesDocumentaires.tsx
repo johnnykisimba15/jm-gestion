@@ -900,73 +900,50 @@ export default function ArchivesDocumentaires({
 
   function imprimerArchive(
     archive: ArchiveDocument,
+    mode: "imprimer" | "pdf" = "imprimer",
   ) {
-    const eleve =
-      trouverEleve(
-        archive.eleve_id,
-      )
+    const eleve = trouverEleve(archive.eleve_id)
 
     if (!eleve) {
-      setError(
-        "L'élève associé à cette archive est introuvable.",
-      )
-
+      setError("L'élève associé à cette archive est introuvable.")
       return
     }
 
-    const classe =
-      nomClasse(
-        archive.classe_id ||
-          eleve.classe_id,
-      )
+    const classe = nomClasse(archive.classe_id || eleve.classe_id)
+    const contenu = creerContenuImpression({
+      archive,
+      eleve,
+      classe,
+      type: nomType(archive.type_document),
+      icon: iconType(archive.type_document),
+    })
 
-    const type =
-      nomType(
-        archive.type_document,
-      )
-
-    const icon =
-      iconType(
-        archive.type_document,
-      )
-
-    const contenu =
-      creerContenuImpression({
-        archive,
-        eleve,
-        classe,
-        type,
-        icon,
-      })
-
-    const fenetre =
-      window.open(
-        "",
-        "_blank",
-        "width=900,height=1000",
-      )
+    const fenetre = window.open("", "_blank", "width=1000,height=900")
 
     if (!fenetre) {
-      setError(
-        "La fenêtre d'impression a été bloquée par le navigateur.",
-      )
-
+      setError("La fenêtre a été bloquée. Autorisez les fenêtres contextuelles pour JM GESTION puis réessayez.")
       return
     }
 
     fenetre.document.open()
-
-    fenetre.document.write(
-      contenu,
-    )
-
+    fenetre.document.write(contenu)
     fenetre.document.close()
-
     fenetre.focus()
 
-    setTimeout(() => {
-      fenetre.print()
-    }, 500)
+    if (mode === "pdf") {
+      setSuccess("Dans la fenêtre qui vient de s'ouvrir, choisissez « Enregistrer au format PDF » comme destination, puis cliquez sur Enregistrer.")
+    } else {
+      setSuccess("Document prêt à imprimer. Vérifiez le format du papier et l'aperçu avant de confirmer.")
+    }
+
+    window.setTimeout(() => {
+      try {
+        fenetre.focus()
+        fenetre.print()
+      } catch (e) {
+        console.error("Ouverture de l'impression impossible :", e)
+      }
+    }, 700)
   }
 
   // ==========================================================
@@ -1217,14 +1194,23 @@ export default function ArchivesDocumentaires({
 
           <button
             type="button"
-            onClick={
-              imprimerListe
-            }
-            style={
-              styles.secondaryButton
-            }
+            onClick={imprimerListe}
+            style={styles.secondaryButton}
+            title="Imprimer la liste des documents filtrés"
           >
-            🖨️ Imprimer
+            🖨️ Imprimer la liste
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSuccess("Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » pour télécharger la liste.")
+              imprimerListe()
+            }}
+            style={styles.downloadButton}
+            title="Enregistrer la liste filtrée en PDF"
+          >
+            ⬇️ Télécharger PDF
           </button>
 
           <button
@@ -2095,17 +2081,20 @@ export default function ArchivesDocumentaires({
 
                             <button
                               type="button"
-                              onClick={() =>
-                                imprimerArchive(
-                                  archive,
-                                )
-                              }
-                              style={
-                                styles.iconButton
-                              }
-                              title="Imprimer"
+                              onClick={() => imprimerArchive(archive, "imprimer")}
+                              style={styles.iconButton}
+                              title="Imprimer le document"
                             >
                               🖨️
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => imprimerArchive(archive, "pdf")}
+                              style={styles.downloadIconButton}
+                              title="Télécharger en PDF"
+                            >
+                              ⬇️
                             </button>
 
                             <button
@@ -2283,16 +2272,18 @@ export default function ArchivesDocumentaires({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    imprimerArchive(
-                      archiveSelectionnee,
-                    )
-                  }
-                  style={
-                    styles.printButton
-                  }
+                  onClick={() => imprimerArchive(archiveSelectionnee, "imprimer")}
+                  style={styles.printButton}
                 >
                   🖨️ Réimprimer
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => imprimerArchive(archiveSelectionnee, "pdf")}
+                  style={styles.downloadButton}
+                >
+                  ⬇️ Télécharger PDF
                 </button>
 
                 <button
@@ -2423,6 +2414,19 @@ function DetailItem({
 // IMPRESSION
 // ============================================================
 
+function echapperHtml(valeur: string | null | undefined): string {
+  return String(valeur ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;")
+}
+
+// ============================================================
+// IMPRESSION ET EXPORT PDF
+// ============================================================
+
 function creerContenuImpression({
   archive,
   eleve,
@@ -2436,354 +2440,147 @@ function creerContenuImpression({
   type: string
   icon: string
 }) {
-  const nom =
-    nomCompletEleve(eleve)
+  const nom = echapperHtml(nomCompletEleve(eleve))
+  const matricule = echapperHtml(eleve.matricule || "Non défini")
+  const classeSure = echapperHtml(classe)
+  const numero = echapperHtml(archive.numero_document)
+  const objet = echapperHtml(archive.objet)
+  const lieu = echapperHtml(archive.lieu || "........................")
+  const observation = echapperHtml(archive.observation)
+  const date = echapperHtml(formaterDateLongue(archive.date_document))
+  const typeSure = echapperHtml(type)
+  const isCard = archive.type_document === "carte-scolaire"
+  const isReceipt = archive.type_document === "recu-scolaire"
 
-  return `
-<!DOCTYPE html>
+  const pageRule = isCard
+    ? "@page { size: 85.6mm 54mm; margin: 0; }"
+    : isReceipt
+      ? "@page { size: A6 portrait; margin: 8mm; }"
+      : "@page { size: A4 portrait; margin: 18mm; }"
 
+  const contenuDocument = isCard
+    ? `
+      <main class="card">
+        <div class="card-top">
+          <div class="card-emblem">${icon}</div>
+          <div class="card-school">
+            <small>RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</small>
+            <strong>ÉTABLISSEMENT SCOLAIRE</strong>
+            <span>CARTE SCOLAIRE</span>
+          </div>
+        </div>
+        <div class="card-band">CARTE D'IDENTIFICATION DE L'ÉLÈVE</div>
+        <div class="card-body">
+          <div class="photo">${echapperHtml((nomCompletEleve(eleve).trim()[0] || "?").toUpperCase())}</div>
+          <div class="card-data">
+            <strong class="student-name">${nom}</strong>
+            <div><b>Matricule :</b> ${matricule}</div>
+            <div><b>Classe :</b> ${classeSure}</div>
+            <div><b>Année scolaire :</b> __________________</div>
+          </div>
+        </div>
+        <div class="card-bottom">
+          <span>N° ${numero}</span>
+          <span>JM GESTION — Gestion École</span>
+        </div>
+      </main>`
+    : isReceipt
+      ? `
+      <main class="receipt">
+        <header class="receipt-header">
+          <div class="receipt-emblem">${icon}</div>
+          <div>
+            <small>RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</small>
+            <h1>ÉTABLISSEMENT SCOLAIRE</h1>
+            <p>REÇU SCOLAIRE</p>
+          </div>
+        </header>
+        <div class="receipt-number">N° ${numero}</div>
+        <h2>REÇU DE PAIEMENT</h2>
+        <p>Reçu de : <strong>${nom}</strong></p>
+        <p>Matricule : ${matricule}</p>
+        <p>Classe : ${classeSure}</p>
+        <p>Motif du paiement : <strong>${objet}</strong></p>
+        <p class="amount">Montant reçu : ................................................</p>
+        ${observation ? `<p>Observation : ${observation}</p>` : ""}
+        <p class="receipt-date">Fait à ${lieu}, le ${date}</p>
+        <div class="receipt-sign">La caisse / Signature et cachet</div>
+        <footer>Document N° ${numero} — JM GESTION</footer>
+      </main>`
+      : `
+      <main class="document">
+        <header class="header">
+          <div class="logo">${icon}</div>
+          <div class="school">
+            <div class="republic">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</div>
+            <h2>ÉTABLISSEMENT SCOLAIRE</h2>
+            <div>Direction Générale</div>
+            <div>Gestion École — JM GESTION</div>
+          </div>
+          <div class="numero">N° ${numero}</div>
+        </header>
+        <div class="line"></div>
+        <h1 class="title">${typeSure.toUpperCase()}</h1>
+        <section class="content">
+          <p>Nous soussigné(e), Direction de l'établissement, certifions par la présente que :</p>
+          <div class="identity">
+            <div class="row"><div class="label">Nom complet :</div><div class="value"><strong>${nom.toUpperCase()}</strong></div></div>
+            <div class="row"><div class="label">Matricule :</div><div class="value">${matricule}</div></div>
+            <div class="row"><div class="label">Classe :</div><div class="value">${classeSure}</div></div>
+          </div>
+          <p>L'intéressé(e) est régulièrement inscrit(e) et/ou concerné(e) par le présent document pour l'année scolaire en cours.</p>
+          <p><strong>Objet :</strong> ${objet}</p>
+          ${observation ? `<p><strong>Observation :</strong> ${observation}</p>` : ""}
+          <p>Le présent document est délivré à l'intéressé(e) pour servir et valoir ce que de droit.</p>
+        </section>
+        <div class="date">Fait à ${lieu}, le ${date}</div>
+        <div class="signatures">
+          <div class="signature"><strong>Le Responsable scolaire</strong><div class="signature-space"></div>Signature et cachet</div>
+          <div class="signature"><strong>La Direction</strong><div class="signature-space"></div>Signature et cachet</div>
+        </div>
+        <footer class="footer">Document N° ${numero} — Document généré par JM GESTION</footer>
+      </main>`
+
+  return `<!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
 <meta charset="UTF-8">
-
-<title>${type} - ${nom}</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${typeSure} - ${nom}</title>
 <style>
-
-@page {
-  size: A4;
-  margin: 18mm;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: white;
-  color: #111827;
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-.document {
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-
-.logo {
-  width: 75px;
-  height: 75px;
-  border: 2px solid #1e3a8a;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30px;
-}
-
-.school {
-  flex: 1;
-  text-align: center;
-}
-
-.republic {
-  font-size: 12px;
-  font-weight: bold;
-}
-
-.school h2 {
-  margin: 7px 0;
-  font-size: 19px;
-}
-
-.school div {
-  font-size: 11px;
-  color: #475569;
-}
-
-.numero {
-  font-size: 11px;
-  font-weight: bold;
-}
-
-.line {
-  height: 2px;
-  background: #1e3a8a;
-  margin: 15px 0;
-}
-
-.title {
-  text-align: center;
-  font-size: 22px;
-  margin: 28px 0;
-  text-decoration: underline;
-}
-
-.content {
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-.identity {
-  border: 1px solid #cbd5e1;
-  padding: 18px;
-  margin: 20px 0;
-  background: #f8fafc;
-}
-
-.row {
-  display: flex;
-  margin-bottom: 10px;
-}
-
-.row:last-child {
-  margin-bottom: 0;
-}
-
-.label {
-  width: 190px;
-  font-weight: bold;
-}
-
-.value {
-  flex: 1;
-}
-
-.date {
-  margin-top: 35px;
-  text-align: right;
-}
-
-.signatures {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 70px;
-  text-align: center;
-}
-
-.signature {
-  width: 220px;
-}
-
-.signature-space {
-  height: 65px;
-}
-
-.footer {
-  margin-top: 60px;
-  padding-top: 10px;
-  border-top: 1px solid #cbd5e1;
-  text-align: center;
-  color: #64748b;
-  font-size: 9px;
-}
-
+${pageRule}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#172033;font-family:Arial,Helvetica,sans-serif}
+.document{max-width:800px;margin:0 auto}
+.header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.logo{width:68px;height:68px;border:2px solid #8F1D1D;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px}
+.school{flex:1;text-align:center}.republic{font-size:11px;font-weight:bold}
+.school h2{margin:7px 0;font-size:18px}.school div{font-size:11px;color:#475569}
+.numero{font-size:11px;font-weight:bold}.line{height:3px;background:#8F1D1D;margin:15px 0}
+.title{text-align:center;font-size:22px;margin:26px 0;text-decoration:underline}
+.content{font-size:14px;line-height:1.8}.identity{border:1px solid #cbd5e1;padding:18px;margin:20px 0;background:#f8fafc}
+.row{display:flex;margin-bottom:10px}.row:last-child{margin-bottom:0}.label{width:170px;font-weight:bold}.value{flex:1}
+.date{margin-top:35px;text-align:right}.signatures{display:flex;justify-content:space-between;margin-top:60px;text-align:center}
+.signature{width:220px}.signature-space{height:60px}.footer{margin-top:45px;padding-top:10px;border-top:1px solid #cbd5e1;text-align:center;color:#64748b;font-size:9px}
+.card{width:85.6mm;height:54mm;padding:4mm;border:1px solid #8F1D1D;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(135deg,#fff 0%,#fff 72%,#f8eaea 100%)}
+.card-top{display:flex;align-items:center;gap:3mm}.card-emblem{width:11mm;height:11mm;border:1px solid #8F1D1D;border-radius:50%;display:grid;place-items:center;font-size:18px}
+.card-school{display:flex;flex-direction:column;gap:1mm}.card-school small{font-size:5.5pt}.card-school strong{font-size:8pt;color:#8F1D1D}.card-school span{font-size:7pt;font-weight:bold}
+.card-band{background:#8F1D1D;color:white;text-align:center;padding:1.5mm;font-size:6.5pt;font-weight:bold}
+.card-body{display:flex;gap:3mm;align-items:center;min-height:20mm}.photo{width:16mm;height:18mm;border:1px solid #cbd5e1;background:#f4e2e2;color:#8F1D1D;display:grid;place-items:center;font-size:22pt;font-weight:bold}
+.card-data{font-size:6.5pt;line-height:1.6}.student-name{display:block;font-size:8pt;color:#8F1D1D;margin-bottom:1mm}
+.card-bottom{display:flex;justify-content:space-between;border-top:1px solid #d7a6a6;padding-top:1.5mm;font-size:5.5pt}
+.receipt{max-width:132mm;margin:0 auto;border:1px solid #d1d5db;padding:7mm}
+.receipt-header{display:flex;align-items:center;gap:4mm;border-bottom:2px solid #8F1D1D;padding-bottom:4mm}
+.receipt-emblem{font-size:25px}.receipt-header small{font-size:8pt}.receipt-header h1{font-size:13pt;margin:2mm 0;color:#8F1D1D}.receipt-header p{font-weight:bold;margin:0;font-size:10pt}
+.receipt-number{text-align:right;font-size:9pt;margin-top:4mm}.receipt h2{text-align:center;font-size:15pt;color:#8F1D1D;margin:7mm 0}
+.receipt p{font-size:10pt;line-height:1.6;margin:4mm 0}.amount{border:1px dashed #9ca3af;padding:4mm;font-weight:bold}
+.receipt-date{text-align:right;margin-top:9mm!important}.receipt-sign{text-align:right;margin-top:12mm;font-weight:bold;font-size:9pt}
+.receipt footer{text-align:center;border-top:1px solid #ddd;margin-top:7mm;padding-top:3mm;font-size:7pt;color:#64748b}
+@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.card{box-shadow:none}}
 </style>
-
 </head>
-
-<body>
-
-<div class="document">
-
-  <div class="header">
-
-    <div class="logo">
-      ${icon}
-    </div>
-
-    <div class="school">
-
-      <div class="republic">
-        RÉPUBLIQUE DÉMOCRATIQUE DU CONGO
-      </div>
-
-      <h2>
-        ÉTABLISSEMENT SCOLAIRE
-      </h2>
-
-      <div>
-        Direction Générale
-      </div>
-
-      <div>
-        Gestion École — JM GESTION
-      </div>
-
-    </div>
-
-    <div class="numero">
-      N° ${archive.numero_document}
-    </div>
-
-  </div>
-
-  <div class="line"></div>
-
-  <h1 class="title">
-    ${type.toUpperCase()}
-  </h1>
-
-  <div class="content">
-
-    <p>
-      Nous soussigné(e), Direction de
-      l'établissement, certifions par la
-      présente que :
-    </p>
-
-    <div class="identity">
-
-      <div class="row">
-
-        <div class="label">
-          Nom complet :
-        </div>
-
-        <div class="value">
-          <strong>
-            ${nom.toUpperCase()}
-          </strong>
-        </div>
-
-      </div>
-
-      <div class="row">
-
-        <div class="label">
-          Matricule :
-        </div>
-
-        <div class="value">
-          ${eleve.matricule || "Non défini"}
-        </div>
-
-      </div>
-
-      <div class="row">
-
-        <div class="label">
-          Classe :
-        </div>
-
-        <div class="value">
-          ${classe}
-        </div>
-
-      </div>
-
-    </div>
-
-    <p>
-      L'intéressé(e) est régulièrement
-      inscrit(e) et/ou concerné(e) par
-      le présent document pour l'année
-      scolaire en cours.
-    </p>
-
-    <p>
-      <strong>Objet :</strong>
-      ${archive.objet}
-    </p>
-
-    ${
-      archive.observation
-        ? `
-          <p>
-            <strong>Observation :</strong>
-            ${archive.observation}
-          </p>
-        `
-        : ""
-    }
-
-    <p>
-      Le présent document est délivré à
-      l'intéressé(e) pour servir et valoir
-      ce que de droit.
-    </p>
-
-  </div>
-
-  <div class="date">
-
-    Fait à
-    ${
-      archive.lieu ||
-      "........................"
-    },
-    le
-    ${formaterDateLongue(
-      archive.date_document,
-    )}
-
-  </div>
-
-  <div class="signatures">
-
-    <div class="signature">
-
-      <strong>
-        Le Responsable scolaire
-      </strong>
-
-      <div class="signature-space"></div>
-
-      Signature et cachet
-
-    </div>
-
-    <div class="signature">
-
-      <strong>
-        La Direction
-      </strong>
-
-      <div class="signature-space"></div>
-
-      Signature et cachet
-
-    </div>
-
-  </div>
-
-  <div class="footer">
-
-    Document N°
-    ${archive.numero_document}
-    —
-    Document généré par JM GESTION
-
-  </div>
-
-</div>
-
-<script>
-
-window.onload = function() {
-
-  setTimeout(function() {
-    window.print();
-  }, 500);
-
-};
-
-</script>
-
-</body>
-
-</html>
-`
+<body>${contenuDocument}</body>
+</html>`
 }
 
 // ============================================================
@@ -2861,7 +2658,7 @@ const styles: Record<
 
   primaryButton: {
     border: "none",
-    background: "#2563eb",
+    background: "#8F1D1D",
     color: "#ffffff",
     padding: "12px 17px",
     borderRadius: 11,
@@ -2887,6 +2684,26 @@ const styles: Record<
     borderRadius: 10,
     cursor: "pointer",
     fontWeight: 800,
+  },
+
+  downloadButton: {
+    border: "none",
+    background: "#8F1D1D",
+    color: "#ffffff",
+    padding: "11px 16px",
+    borderRadius: 10,
+    cursor: "pointer",
+    fontWeight: 800,
+  },
+
+  downloadIconButton: {
+    width: 35,
+    height: 35,
+    border: "1px solid #e7b7b7",
+    background: "#f4e2e2",
+    color: "#5F0F0F",
+    borderRadius: 8,
+    cursor: "pointer",
   },
 
   refreshButton: {

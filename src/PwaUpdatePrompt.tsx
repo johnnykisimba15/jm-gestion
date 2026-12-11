@@ -1,77 +1,182 @@
-﻿import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 export default function PwaUpdatePrompt() {
-  const [dismissed, setDismissed] = useState(false)
+  const [isUpdating, setIsUpdating] = useState(false)
+  const [updateError, setUpdateError] = useState('')
+  const intervalRef = useRef<number | null>(null)
 
   const {
     needRefresh: [needRefresh],
-    offlineReady: [offlineReady],
     updateServiceWorker,
-  } = useRegisterSW()
+  } = useRegisterSW({
+    immediate: true,
 
-  if (dismissed || (!needRefresh && !offlineReady)) {
+    onRegisteredSW(_swScriptUrl, registration) {
+      if (!registration) return
+
+      if (intervalRef.current !== null) {
+        window.clearInterval(intervalRef.current)
+      }
+
+      // Vérifier les nouvelles versions toutes les heures.
+      intervalRef.current = window.setInterval(() => {
+        if (navigator.onLine) {
+          registration.update().catch((error) => {
+            console.error('Erreur de vérification PWA :', error)
+          })
+        }
+      }, 60 * 60 * 1000)
+    },
+  })
+
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current !== null) {
+        window.clearInterval(intervalRef.current)
+      }
+    }
+  }, [])
+
+  const handleUpdate = async () => {
+    setIsUpdating(true)
+    setUpdateError('')
+
+    try {
+      await updateServiceWorker(true)
+    } catch (error) {
+      console.error('Erreur pendant la mise à jour :', error)
+      setUpdateError(
+        'La mise à jour a échoué. Vérifiez votre connexion Internet et réessayez.'
+      )
+      setIsUpdating(false)
+    }
+  }
+
+  if (!needRefresh) {
     return null
   }
 
   return (
     <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="pwa-update-title"
+      aria-describedby="pwa-update-description"
       style={{
         position: 'fixed',
-        bottom: 20,
-        right: 20,
-        left: 20,
-        zIndex: 99999,
-        maxWidth: 420,
-        marginLeft: 'auto',
-        padding: 18,
-        borderRadius: 14,
-        background: '#FFFFFF',
-        color: '#222222',
-        boxShadow: '0 8px 30px rgba(0,0,0,0.20)',
-        border: '1px solid #E5E5E5',
+        inset: 0,
+        zIndex: 999999,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        background: 'rgba(0, 0, 0, 0.82)',
+        fontFamily: 'Arial, sans-serif',
       }}
     >
-      <strong style={{ display: 'block', marginBottom: 8 }}>
-        JM GESTION
-      </strong>
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 440,
+          padding: 28,
+          borderRadius: 16,
+          background: '#FFFFFF',
+          color: '#222222',
+          textAlign: 'center',
+          boxShadow: '0 12px 40px rgba(0,0,0,0.30)',
+        }}
+      >
+        <div
+          style={{
+            fontSize: 38,
+            marginBottom: 14,
+          }}
+        >
+          ↻
+        </div>
 
-      <p style={{ margin: '0 0 14px' }}>
-        {needRefresh
-          ? 'Une nouvelle version est disponible. Voulez-vous mettre à jour l’application ?'
-          : 'JM GESTION est prête à utiliser ses fichiers disponibles hors connexion.'}
-      </p>
+        <strong
+          id="pwa-update-title"
+          style={{
+            display: 'block',
+            fontSize: 21,
+            marginBottom: 14,
+          }}
+        >
+          Mise à jour obligatoire
+        </strong>
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {needRefresh && (
-          <button
-            onClick={() => updateServiceWorker(true)}
+        <p
+          id="pwa-update-description"
+          style={{
+            fontSize: 15,
+            lineHeight: 1.6,
+            margin: '0 0 20px',
+          }}
+        >
+          Une nouvelle version de JM GESTION est disponible.
+          Pour continuer à utiliser l'application, veuillez effectuer
+          la mise à jour.
+        </p>
+
+        {updateError && (
+          <p
+            role="alert"
             style={{
-              background: '#8F1D1D',
-              color: '#FFFFFF',
-              border: 0,
-              borderRadius: 8,
-              padding: '10px 16px',
-              cursor: 'pointer',
+              color: '#B42318',
+              fontSize: 13,
+              marginBottom: 16,
             }}
           >
-            Mettre à jour
-          </button>
+            {updateError}
+          </p>
+        )}
+
+        {!navigator.onLine && (
+          <p
+            style={{
+              color: '#8A5A00',
+              fontSize: 13,
+              marginBottom: 16,
+            }}
+          >
+            Vérifiez votre connexion Internet si le téléchargement
+            de la mise à jour n'est pas encore terminé.
+          </p>
         )}
 
         <button
-          onClick={() => setDismissed(true)}
+          type="button"
+          onClick={handleUpdate}
+          disabled={isUpdating}
           style={{
-            background: '#EEEEEE',
-            color: '#222222',
+            width: '100%',
+            background: isUpdating ? '#777777' : '#8F1D1D',
+            color: '#FFFFFF',
             border: 0,
-            borderRadius: 8,
-            padding: '10px 16px',
-            cursor: 'pointer',
+            borderRadius: 9,
+            padding: '14px 18px',
+            fontSize: 15,
+            fontWeight: 700,
+            cursor: isUpdating ? 'wait' : 'pointer',
+            opacity: isUpdating ? 0.8 : 1,
           }}
         >
-          {needRefresh ? 'Plus tard' : 'Fermer'}
+          {isUpdating
+            ? 'Mise à jour en cours...'
+            : 'Mettre à jour maintenant'}
         </button>
+
+        <p
+          style={{
+            fontSize: 12,
+            color: '#777777',
+            margin: '16px 0 0',
+          }}
+        >
+          Veuillez patienter pendant le redémarrage de JM GESTION.
+        </p>
       </div>
     </div>
   )

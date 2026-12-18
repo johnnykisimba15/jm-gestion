@@ -558,209 +558,196 @@ function getActivityLabel(
 // ICÔNES ACTIVITÉS
 // ============================================================
 
-function getActivityIcon(
-  activity: ActivityKey,
-): string {
+function getActivityIcon(activity: ActivityKey): string {
   const icons: Record<ActivityKey, string> = {
-    ecole: "🏫",
-    "guest-house": "🏨",
-    restaurant: "🍽️",
-    terrasse: "🍻",
-    "salle-fete": "🎉",
-    boutique: "🛍️",
-    quincaillerie: "🔧",
-    pharmacie: "💊",
-    salon: "💇",
-    cosmetique: "💄",
-    universite: "🎓",
-    "gestion-stock": "📦",
-    office: "🗂️",
-    general: "📊",
+    ecole: "\u{1F3EB}",
+    "guest-house": "\u{1F3E8}",
+    restaurant: "\u{1F37D}\u{FE0F}",
+    terrasse: "\u{1F37B}",
+    "salle-fete": "\u{1F389}",
+    boutique: "\u{1F6CD}\u{FE0F}",
+    quincaillerie: "\u{1F527}",
+    pharmacie: "\u{1F48A}",
+    salon: "\u{1F487}",
+    cosmetique: "\u{1F484}",
+    universite: "\u{1F393}",
+    "gestion-stock": "\u{1F4E6}",
+    office: "\u{1F5C2}\u{FE0F}",
+    general: "\u{1F4CA}",
   }
 
-  return icons[activity]
+  return icons[activity] ?? "\u{1F4CC}"
 }
-
-// ============================================================
-// ICÔNES PAGES
-// ============================================================
 
 function getPageIcon(page: Page): string {
   const icons: Partial<Record<Page, string>> = {
-    dashboard: "📊",
-    "espace-client": "👤",
-    nouveautes: "✨",
-    "infos-etablissement": "🏢",
-    succursales: "🏬",
-    "dashboard-succursales": "📈",
-    users: "👥",
-    "roles-permissions": "🔐",
-    audit: "🔎",
-    abonnement: "📦",
-    "paiements-abonnement": "💳",
-    "methode-paiement": "💰",
-    recus: "🧾",
-    "achat-definitif": "🔓",
-    parametres: "⚙️",
-    "gestion-documents": "📄",
-
-    "dashboard-principal": "📊",
-    "dashboard-direction": "🏫",
-    "personnel-rh": "👥",
-    "salaires": "💰",
-    "documents-scolaires": "📄",
-    "suivi-frais-eleves": "🧾",
-    "archives-documentaires": "🗂️",
-    "horaires": "🕒",
-    "annonces": "📢",
-    "assistant-jm": "🤖",
-    sections: "📚",
-    options: "🎓",
-    classes: "🏫",
-    matieres: "📖",
-    "annees-scolaires": "📅",
-    "inscription-eleve": "📝",
-    eleves: "🎒",
-    "doublons-eleves": "♻️",
-    "listes-eleves": "📋",
-    "importer-eleves": "📥",
-    promotions: "⬆️",
-    parents: "👪",
-    "message-parents": "💬",
-    "whatsapp-parents": "📱",
-    enseignants: "👨‍🏫",
-    presences: "🕘",
-    notes: "📝",
-    bulletins: "📄",
-    "frais-scolaires": "💰",
-    "paiements-scolaires": "💳",
-    "attribution-cours": "🧩",
-    "rapport-presences": "📊",
-    "presence-enseignant": "👨‍🏫",
-    "evaluations-en-ligne": "🌐",
-    "codes-acces-eleves": "🔑",
-    "evaluation-enseignants": "🧑‍🏫",
-    periodes: "📅",
-    "types-epreuves": "📝",
-    cotations: "📐",
-    "controle-academique": "🎓",
-    "espace-parent": "👨‍👩‍👧",
-    "dashboard-frais": "📈",
-    "situation-financiere": "💹",
-    "rapports-financiers": "📊",
-    "devise-taux": "💱",
-    "options-succursale": "⚙️",
-    "alertes-promoteur": "🔔",
-    "configuration-baremes": "⚙️",
-
-    clients: "👥",
-    stock: "📦",
-    medicaments: "💊",
-    ventes: "🛒",
-    factures: "🧾",
-    paiements: "💳",
-    depenses: "💸",
-    rapports: "📊",
-    journal: "📔",
-    reservations: "📅",
-    "office-dashboard": "📊",
-    "office-produits": "📦",
-    "office-categories": "🗂️",
-    "office-fournisseurs": "🚚",
-    "office-achats": "📥",
-    "office-ventes": "🛒",
-    "office-stock": "📋",
-    "office-caisse": "💰",
-    "office-paiements": "💳",
-    "office-depenses": "💸",
-    "office-rapports": "📈",
-    "office-taux": "💱",
-
-    inventaire: "📋",
-    "pharmacie-achats": "📥",
-    "pharmacie-ventes": "🛒",
-    "pharmacie-lots": "🏷️",
-    "pharmacie-inventaire": "📋",
-    "pharmacie-alertes": "⚠️",
-    "pharmacie-rapports": "📊",
-    "pharmacie-fournisseurs": "🚚",
-    "cosmetique-dashboard": "📊",
-    "cosmetique-produits": "💄",
-    "cosmetique-ventes": "🛍️",
-    "cosmetique-achats": "📥",
-    "cosmetique-clients": "👥",
-    "cosmetique-fournisseurs": "🚚",
-    "cosmetique-inventaire": "📋",
-    "cosmetique-alertes": "⚠️",
-    "cosmetique-depenses": "💸",
-    "cosmetique-factures": "🧾",
-    "cosmetique-rapports": "📊",
-    "cosmetique-mouvements": "🔄",
-    "cosmetique-historique-achats": "🕘",
-    "cosmetique-historique-ventes": "🕘",
-    "cosmetique-journal": "📔",
-    "cosmetique-caisse": "💰",
-    "cosmetique-paiements-dettes": "💳",
-    "cosmetique-dettes-clients": "📒",
-    "cosmetique-etiquettes": "🏷️",
-    "cosmetique-retours": "↩️",
-    "hotel-dashboard": "📊",
-    "hotel-chambres": "🛏️",
-    "hotel-reservations": "📅",
-    "hotel-sejours": "🧳",
-    "hotel-stock": "📦",
-    "hotel-clients": "👥",
-    "hotel-depenses": "💸",
-    "hotel-factures": "🧾",
-    "hotel-paiements": "💳",
-    "hotel-rapports": "📊",
-    "hotel-personnel": "👨‍💼",
-    "terrasse-dashboard": "📊",
-    "terrasse-tables": "🍻",
-    "terrasse-reservations": "📅",
-    "terrasse-ventes": "🛒",
-    "terrasse-depenses": "💸",
-    "terrasse-rapports": "📊",
-    "terrasse-produits": "📦",
-    "terrasse-comptes": "🧾",
-    "terrasse-paiements": "💳",
-    "terrasse-personnel": "👥",
-    "terrasse-service": "🍽️",
-    "terrasse-dettes": "📒",
-    "terrasse-securite": "🔐",
-    "restaurant-accueil": "🍽️",
-    "restaurant-menu": "📋",
-    "restaurant-commandes": "🛎️",
-    "restaurant-tables": "🪑",
-    "restaurant-factures": "🧾",
-    "restaurant-paiements": "💳",
-    "restaurant-rapports": "📊",
-    "restaurant-recettes": "💰",
-    "restaurant-journal": "📔",
-    "restaurant-ingredients": "🥕",
-    "salle-fete-dashboard": "🎉",
-    "salle-fete-depenses": "💸",
-    "salle-fete-documents": "🧾",
-    "salle-fete-paiements": "💳",
-    "salle-fete-rapports": "📊",
-
-    "admin-dashboard": "📊",
-    "admin-clients": "👥",
-    "admin-etablissements": "🏢",
-    "admin-abonnements": "📦",
-    "admin-paiements": "💳",
-    "admin-succursales": "🏬",
-    "admin-nouveautes": "✨",
-    "admin-annonces": "📢",
-    "admin-audit": "🔎",
-    "admin-versions": "🚀",
-    "admin-parametres": "⚙️",
+    "dashboard": "\u{1F4CA}",
+    "espace-client": "\u{1F464}",
+    "nouveautes": "\u{2728}",
+    "infos-etablissement": "\u{1F3E2}",
+    "succursales": "\u{1F3EC}",
+    "dashboard-succursales": "\u{1F4C8}",
+    "users": "\u{1F465}",
+    "roles-permissions": "\u{1F510}",
+    "audit": "\u{1F50E}",
+    "abonnement": "\u{1F4E6}",
+    "paiements-abonnement": "\u{1F4B3}",
+    "methode-paiement": "\u{1F4B0}",
+    "recus": "\u{1F9FE}",
+    "achat-definitif": "\u{1F513}",
+    "parametres": "\u{2699}\u{FE0F}",
+    "gestion-documents": "\u{1F4C4}",
+    "dashboard-principal": "\u{1F4CA}",
+    "dashboard-direction": "\u{1F3EB}",
+    "personnel-rh": "\u{1F465}",
+    "salaires": "\u{1F4B0}",
+    "documents-scolaires": "\u{1F4C4}",
+    "suivi-frais-eleves": "\u{1F9FE}",
+    "archives-documentaires": "\u{1F5C2}\u{FE0F}",
+    "horaires": "\u{1F552}",
+    "annonces": "\u{1F4E2}",
+    "assistant-jm": "\u{1F916}",
+    "sections": "\u{1F4DA}",
+    "options": "\u{1F393}",
+    "classes": "\u{1F3EB}",
+    "matieres": "\u{1F4D6}",
+    "annees-scolaires": "\u{1F4C5}",
+    "inscription-eleve": "\u{1F4DD}",
+    "eleves": "\u{1F392}",
+    "doublons-eleves": "\u{267B}\u{FE0F}",
+    "listes-eleves": "\u{1F4CB}",
+    "importer-eleves": "\u{1F4E5}",
+    "promotions": "\u{2B06}\u{FE0F}",
+    "parents": "\u{1F46A}",
+    "message-parents": "\u{1F4AC}",
+    "whatsapp-parents": "\u{1F4F1}",
+    "enseignants": "\u{1F468}\u{200D}\u{1F3EB}",
+    "presences": "\u{1F558}",
+    "notes": "\u{1F4DD}",
+    "bulletins": "\u{1F4C4}",
+    "frais-scolaires": "\u{1F4B0}",
+    "paiements-scolaires": "\u{1F4B3}",
+    "attribution-cours": "\u{1F9E9}",
+    "rapport-presences": "\u{1F4CA}",
+    "presence-enseignant": "\u{1F468}\u{200D}\u{1F3EB}",
+    "evaluations-en-ligne": "\u{1F310}",
+    "codes-acces-eleves": "\u{1F511}",
+    "evaluation-enseignants": "\u{1F9D1}\u{200D}\u{1F3EB}",
+    "periodes": "\u{1F4C5}",
+    "types-epreuves": "\u{1F4DD}",
+    "cotations": "\u{1F4D0}",
+    "controle-academique": "\u{1F393}",
+    "espace-parent": "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+    "dashboard-frais": "\u{1F4C8}",
+    "situation-financiere": "\u{1F4B9}",
+    "rapports-financiers": "\u{1F4CA}",
+    "devise-taux": "\u{1F4B1}",
+    "options-succursale": "\u{2699}\u{FE0F}",
+    "alertes-promoteur": "\u{1F514}",
+    "configuration-baremes": "\u{2699}\u{FE0F}",
+    "clients": "\u{1F465}",
+    "stock": "\u{1F4E6}",
+    "medicaments": "\u{1F48A}",
+    "ventes": "\u{1F6D2}",
+    "factures": "\u{1F9FE}",
+    "paiements": "\u{1F4B3}",
+    "depenses": "\u{1F4B8}",
+    "rapports": "\u{1F4CA}",
+    "journal": "\u{1F4D4}",
+    "reservations": "\u{1F4C5}",
+    "office-dashboard": "\u{1F4CA}",
+    "office-produits": "\u{1F4E6}",
+    "office-categories": "\u{1F5C2}\u{FE0F}",
+    "office-fournisseurs": "\u{1F69A}",
+    "office-achats": "\u{1F4E5}",
+    "office-ventes": "\u{1F6D2}",
+    "office-stock": "\u{1F4CB}",
+    "office-caisse": "\u{1F4B0}",
+    "office-paiements": "\u{1F4B3}",
+    "office-depenses": "\u{1F4B8}",
+    "office-rapports": "\u{1F4C8}",
+    "office-taux": "\u{1F4B1}",
+    "inventaire": "\u{1F4CB}",
+    "pharmacie-achats": "\u{1F4E5}",
+    "pharmacie-ventes": "\u{1F6D2}",
+    "pharmacie-lots": "\u{1F3F7}\u{FE0F}",
+    "pharmacie-inventaire": "\u{1F4CB}",
+    "pharmacie-alertes": "\u{26A0}\u{FE0F}",
+    "pharmacie-rapports": "\u{1F4CA}",
+    "pharmacie-fournisseurs": "\u{1F69A}",
+    "cosmetique-dashboard": "\u{1F4CA}",
+    "cosmetique-produits": "\u{1F484}",
+    "cosmetique-ventes": "\u{1F6CD}\u{FE0F}",
+    "cosmetique-achats": "\u{1F4E5}",
+    "cosmetique-clients": "\u{1F465}",
+    "cosmetique-fournisseurs": "\u{1F69A}",
+    "cosmetique-inventaire": "\u{1F4CB}",
+    "cosmetique-alertes": "\u{26A0}\u{FE0F}",
+    "cosmetique-depenses": "\u{1F4B8}",
+    "cosmetique-factures": "\u{1F9FE}",
+    "cosmetique-rapports": "\u{1F4CA}",
+    "cosmetique-mouvements": "\u{1F504}",
+    "cosmetique-historique-achats": "\u{1F558}",
+    "cosmetique-historique-ventes": "\u{1F558}",
+    "cosmetique-journal": "\u{1F4D4}",
+    "cosmetique-caisse": "\u{1F4B0}",
+    "cosmetique-paiements-dettes": "\u{1F4B3}",
+    "cosmetique-dettes-clients": "\u{1F4D2}",
+    "cosmetique-etiquettes": "\u{1F3F7}\u{FE0F}",
+    "cosmetique-retours": "\u{21A9}\u{FE0F}",
+    "hotel-dashboard": "\u{1F4CA}",
+    "hotel-chambres": "\u{1F6CF}\u{FE0F}",
+    "hotel-reservations": "\u{1F4C5}",
+    "hotel-sejours": "\u{1F9F3}",
+    "hotel-stock": "\u{1F4E6}",
+    "hotel-clients": "\u{1F465}",
+    "hotel-depenses": "\u{1F4B8}",
+    "hotel-factures": "\u{1F9FE}",
+    "hotel-paiements": "\u{1F4B3}",
+    "hotel-rapports": "\u{1F4CA}",
+    "hotel-personnel": "\u{1F468}\u{200D}\u{1F4BC}",
+    "terrasse-dashboard": "\u{1F4CA}",
+    "terrasse-tables": "\u{1F37B}",
+    "terrasse-reservations": "\u{1F4C5}",
+    "terrasse-ventes": "\u{1F6D2}",
+    "terrasse-depenses": "\u{1F4B8}",
+    "terrasse-rapports": "\u{1F4CA}",
+    "terrasse-produits": "\u{1F4E6}",
+    "terrasse-comptes": "\u{1F9FE}",
+    "terrasse-paiements": "\u{1F4B3}",
+    "terrasse-personnel": "\u{1F465}",
+    "terrasse-service": "\u{1F37D}\u{FE0F}",
+    "terrasse-dettes": "\u{1F4D2}",
+    "terrasse-securite": "\u{1F510}",
+    "restaurant-accueil": "\u{1F37D}\u{FE0F}",
+    "restaurant-menu": "\u{1F4CB}",
+    "restaurant-commandes": "\u{1F6CE}\u{FE0F}",
+    "restaurant-tables": "\u{1FA91}",
+    "restaurant-factures": "\u{1F9FE}",
+    "restaurant-paiements": "\u{1F4B3}",
+    "restaurant-rapports": "\u{1F4CA}",
+    "restaurant-recettes": "\u{1F4B0}",
+    "restaurant-journal": "\u{1F4D4}",
+    "restaurant-ingredients": "\u{1F955}",
+    "salle-fete-dashboard": "\u{1F389}",
+    "salle-fete-depenses": "\u{1F4B8}",
+    "salle-fete-documents": "\u{1F9FE}",
+    "salle-fete-paiements": "\u{1F4B3}",
+    "salle-fete-rapports": "\u{1F4CA}",
+    "admin-dashboard": "\u{1F4CA}",
+    "admin-clients": "\u{1F465}",
+    "admin-etablissements": "\u{1F3E2}",
+    "admin-abonnements": "\u{1F4E6}",
+    "admin-paiements": "\u{1F4B3}",
+    "admin-succursales": "\u{1F3EC}",
+    "admin-nouveautes": "\u{2728}",
+    "admin-annonces": "\u{1F4E2}",
+    "admin-audit": "\u{1F50E}",
+    "admin-versions": "\u{1F680}",
+    "admin-parametres": "\u{2699}\u{FE0F}",
   }
-
-  return icons[page] ?? "📌"
+  return icons[page] ?? "\u{1F4CC}"
 }
-
-// ============================================================
 // TITRES
 // ============================================================
 
@@ -2030,7 +2017,7 @@ function HomePage({
         </div>
       </header>
 
-      <nav style={styles.publicNav} aria-label="Navigation JM GESTION">
+      <nav style={{ ...styles.publicNav, position: "static" }} aria-label="Navigation JM GESTION">
         <a href="#mise-a-jour" style={styles.publicNavLink}>Mise à jour</a>
         <a href="#fonctionnalites" style={styles.publicNavLink}>Fonctionnalités</a>
         <a href="#applications" style={styles.publicNavLink}>Applications</a>
@@ -2082,7 +2069,7 @@ function HomePage({
             </button>
           </div>
 
-          <div style={styles.activityGrid}>
+          <div style={{ ...styles.activityGrid, display: "none" }} className="jm-home-activity-grid">
             {activities.map(
               ([icon, label]) => (
                 <div
@@ -3783,7 +3770,7 @@ function EvaluationEnseignants({
 
   return (
     <div style={stylesEE.page}>
-      <style>{`
+      '        <style>{`'
         * { box-sizing: border-box; }
         .ee-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
         .ee-filters { display:grid; grid-template-columns:2fr 1fr 1fr 1fr 1fr; gap:12px; }
@@ -3799,7 +3786,7 @@ function EvaluationEnseignants({
         @media(max-width:900px) { .ee-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .ee-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         @media(max-width:600px) { .ee-filters,.ee-two-cols { grid-template-columns:1fr; } .ee-header { flex-direction:column; align-items:stretch !important; } .ee-actions { display:grid !important; grid-template-columns:1fr 1fr; } .ee-stats { gap:8px; } .ee-stat { padding:13px !important; } .ee-criteria { grid-template-columns:1fr 90px; } }
         @media print { body { background:white !important; } .no-print { display:none !important; } .ee-page { padding:0 !important; } .ee-card { border:0 !important; box-shadow:none !important; } .ee-table { min-width:0 !important; } .ee-table th,.ee-table td { padding:7px 5px !important; font-size:10px !important; } }
-      `}</style>
+      '      `}</style>'
 
       <div className="ee-page" style={stylesEE.container}>
         <div className="ee-header" style={stylesEE.header}>
@@ -5347,7 +5334,7 @@ function ActivityDashboard({
 
   return (
     <div className="jm-activity-dashboard">
-      <div style={styles.dashboardWelcome}>
+      <div style={styles.dashboardWelcome} className="jm-dashboard-welcome">
         <div>
           <div style={styles.dashboardEyebrow}>{getActivityIcon(activity)} {getPlatformBrand(activity)} • {getActivityLabel(activity)}</div>
           <h2 style={styles.dashboardWelcomeTitle}>Bienvenue dans votre espace {getPlatformBrand(activity)}</h2>
@@ -5524,6 +5511,9 @@ function ClientArea({
 }) {
   const [showGuide, setShowGuide] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const isPhone =
+  typeof navigator !== "undefined" &&
+  /Android.*Mobile|iPhone|iPod/i.test(navigator.userAgent)
   const activity = getActivityKey(
     establishment.type_activite,
   )
@@ -5531,15 +5521,16 @@ function ClientArea({
   return (
     <div
       style={styles.clientLayout}
-      className={`jm-client-layout jm-theme-${activity}`}
+           className={`jm-client-layout jm-theme-${activity}`}
     >
       <JMClientSidebar
         activePage={page}
         establishment={establishment}
-        activity={activity}
-        onNavigate={(nextPage) => {
+                activity={activity}
+               onNavigate={(nextPage) => {
           onNavigate(nextPage)
           setMobileMenuOpen(false)
+          
         }}
         onLogout={onLogout}
         mobileMenuOpen={mobileMenuOpen}
@@ -5554,17 +5545,18 @@ function ClientArea({
       )}
 
       <main style={styles.clientMain}>
-        <header style={styles.clientTopbar} className="jm-client-topbar">
-          <button
-            type="button"
-            className="jm-mobile-menu-toggle"
-            aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            <span aria-hidden="true">{mobileMenuOpen ? "✕" : "☰"}</span>
-            <span>Menu</span>
-          </button>
+                <button
+          type="button"
+          className={`jm-mobile-menu-toggle ${isPhone ? "jm-phone-menu-toggle" : ""}`}
+          aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{mobileMenuOpen ? "✕" : "☰"}</span>
+          <span>Menu</span>
+        </button>
+         {!isPhone && (
+            <header style={styles.clientTopbar} className="jm-client-topbar">
           <div className="jm-client-topbar-heading">
             <div style={styles.clientTopbarSmall}>
               {getActivityIcon(activity)}{" "}
@@ -5597,9 +5589,10 @@ function ClientArea({
               📍 {establishment.ville}
             </div>
           </div>
-        </header>
+            </header>
+          )}
 
-        <div style={styles.clientContent}>
+        <div style={styles.clientContent} className="jm-client-content">
           <section style={{
             marginBottom: 18,
             padding: "14px 18px",
@@ -5669,6 +5662,107 @@ function ClientArea({
           />
         </div>
       </main>
+
+      <style>{`
+        .jm-mobile-floating-controls { display: none; }
+        @media (max-width: 650px) {
+        .jm-home-activity-grid {
+  display: none !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-top: 24px !important;
+  width: 100% !important;
+}
+.jm-home-activity-grid > div {
+  min-width: 0 !important;
+  min-height: 72px !important;
+  padding: 10px 9px !important;
+  gap: 7px !important;
+  box-sizing: border-box !important;
+  font-size: 12px !important;
+  overflow-wrap: anywhere !important;
+}
+.jm-home-activity-grid > div > span:first-child {
+  flex: 0 0 auto !important;
+  font-size: 22px !important;
+}
+          .jm-client-layout { min-height: 100dvh !important; }
+          .jm-client-layout > main {
+            height: 100dvh !important;
+            min-height: 100dvh !important;
+            overflow-y: auto !important;
+            padding-bottom: 0 !important;
+          }
+          .jm-client-layout .jm-client-content {
+            padding: 54px 10px 52px !important;
+          }
+          .jm-client-layout .jm-client-content {
+            min-height: calc(100dvh - 54px);
+            box-sizing: border-box !important;
+          }
+
+          .jm-client-layout .jm-client-content > section:first-child {
+            margin-bottom: 9px !important;
+            padding: 9px 11px !important;
+            gap: 7px !important;
+            border-radius: 12px !important;
+          }
+
+          .jm-client-layout .jm-client-content > section:first-child > div:first-child > div:nth-child(2) {
+            font-size: 14px !important;
+            margin-top: 2px !important;
+          }
+
+          .jm-client-layout .jm-client-content > section:first-child > div:first-child > div:nth-child(3),
+          .jm-client-layout .jm-client-content > section:first-child > div:first-child > div:nth-child(4) {
+            font-size: 10px !important;
+            margin-top: 2px !important;
+          }
+
+          .jm-client-layout .jm-client-content > section:first-child button {
+            padding: 7px 9px !important;
+            font-size: 11px !important;
+          }
+
+          .jm-client-layout .jm-client-content > section {
+            margin-bottom: 10px !important;
+          }
+
+          .jm-client-layout .jm-client-content h1 {
+            font-size: 22px !important;
+            line-height: 1.2 !important;
+          }
+
+          .jm-client-layout .jm-client-content h2 {
+            font-size: 19px !important;
+            line-height: 1.25 !important;
+          }
+
+          .jm-client-layout .jm-client-content h3 {
+            font-size: 16px !important;
+            line-height: 1.3 !important;
+          }
+          .jm-mobile-floating-controls {
+            display: flex;
+            position: fixed;
+            right: 14px;
+            bottom: 14px;
+            z-index: 10050;
+            gap: 8px;
+          }
+          .jm-mobile-floating-controls button {
+            border: 0;
+            border-radius: 12px;
+            padding: 12px 16px;
+            background: #111827;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 800;
+            box-shadow: 0 4px 16px rgba(0,0,0,.22);
+            cursor: pointer;
+          }
+        }
+      `}</style>
     </div>
   )
 }
@@ -7153,11 +7247,11 @@ homeMain: {
     height: "100vh",
     position: "sticky",
     top: 0,
-    background: "#0B1748",
+    background: "#111111",
     color: WHITE,
     display: "flex",
     flexDirection: "column",
-    borderRight: "1px solid #071038",
+    borderRight: "1px solid #292929",
     overflowY: "auto",
   },
   sidebarBrand: {
@@ -7484,7 +7578,7 @@ if (typeof document !== "undefined") {
 
     button:focus-visible {
       outline:
-        3px solid rgba(143,29,29,.28);
+        3px solid rgba(29,101,216,.28);
       outline-offset: 2px;
     }
 
@@ -7544,45 +7638,45 @@ if (typeof document !== "undefined") {
 
     /* DESIGN UNIQUE JM GESTION — identique pour toutes les activités */
     .jm-client-layout[class*="jm-theme-"] {
-      --jm-primary: #8F1D1D !important;
-      --jm-accent: #8F1D1D !important;
-      --jm-soft: #F4E2E2 !important;
+      --jm-primary: #102A73 !important;
+      --jm-accent: #1D65D8 !important;
+      --jm-soft: #E8EDFA !important;
       background: #F5F5F5 !important;
       color: #171717;
     }
     .jm-client-layout { background: #F5F5F5 !important; color: #171717; }
-    .jm-client-layout .jm-client-sidebar { background: #111111 !important; color: #FFFFFF !important; border-right: 1px solid #2B2B2B !important; }
-    .jm-client-layout .jm-sidebar-dashboard-button { background: #8F1D1D !important; color: #FFFFFF !important; border: 1px solid #8F1D1D !important; border-radius: 15px !important; box-shadow: 0 6px 16px rgba(143,29,29,.18); }
+    .jm-client-layout .jm-client-sidebar { background: #09164A !important; color: #FFFFFF !important; border-right: 1px solid #102A73 !important; }
+    .jm-client-layout .jm-sidebar-dashboard-button { background: #102A73 !important; color: #FFFFFF !important; border: 1px solid #102A73 !important; border-radius: 15px !important; box-shadow: 0 6px 16px rgba(16,42,115,.22); }
     .jm-client-layout .jm-sidebar-group-button { background: rgba(255,255,255,.045) !important; color: #FFFFFF !important; border: 1px solid rgba(255,255,255,.10) !important; border-radius: 17px !important; margin: 5px 0; padding: 13px 12px !important; }
     .jm-client-layout .jm-sidebar-item { color: #F1F1F1 !important; background: transparent !important; border: 1px solid transparent !important; border-radius: 13px !important; margin: 3px 0; padding: 12px !important; }
-    .jm-client-layout .jm-sidebar-item-active { color: #FFFFFF !important; background: #8F1D1D !important; border: 1px solid #8F1D1D !important; border-radius: 15px !important; box-shadow: 0 5px 14px rgba(143,29,29,.20); }
+    .jm-client-layout .jm-sidebar-item-active { color: #FFFFFF !important; background: #102A73 !important; border: 1px solid #102A73 !important; border-radius: 15px !important; box-shadow: 0 5px 14px rgba(16,42,115,.22); }
     .jm-client-layout .jm-sidebar-group-button:hover, .jm-client-layout .jm-sidebar-item:hover { background: rgba(255,255,255,.13) !important; color: #FFFFFF !important; }
-    .jm-client-layout .jm-sidebar-item-active:hover { background: #5F0F0F !important; }
-    .jm-client-layout .jm-client-topbar { background: linear-gradient(115deg, #111111 0%, #2A1717 72%, #5F0F0F 100%) !important; color: #FFFFFF !important; border: 0 !important; box-shadow: 0 10px 28px rgba(0,0,0,.12); }
+    .jm-client-layout .jm-sidebar-item-active:hover { background: #09164A !important; }
+    .jm-client-layout .jm-client-topbar { background: linear-gradient(115deg, #09164A 0%, #102A73 72%, #453064 100%) !important; color: #FFFFFF !important; border: 0 !important; box-shadow: 0 10px 28px rgba(0,0,0,.12); }
     .jm-client-layout .jm-client-topbar h1 { color: #FFFFFF !important; }
     .jm-client-layout .jm-client-topbar small, .jm-client-layout .jm-client-topbar span { color: inherit; }
     .jm-client-layout .jm-client-content { background: #F5F5F5; }
-    .jm-client-layout button:focus-visible { outline: 3px solid rgba(143,29,29,.28) !important; }
+    .jm-client-layout button:focus-visible { outline: 3px solid rgba(29,101,216,.28) !important; }
     .jm-client-layout input, .jm-client-layout select, .jm-client-layout textarea { border-radius: 10px; }
     .jm-client-layout table { border-collapse: separate; border-spacing: 0; }
-    .jm-client-layout th { background: #F0F0F0; color: #171717; }
+    .jm-client-layout th { background: #E8EDFA; color: #171717; }
     .jm-client-layout td, .jm-client-layout th { border-color: #E1E1E1; }
     .jm-client-layout .jm-sidebar-item-active,
     .jm-client-layout .jm-sidebar-dashboard-button,
     .jm-client-layout .jm-primary-button,
     .jm-client-layout button[data-variant="primary"] {
-      background-color: #8F1D1D !important;
-      border-color: #8F1D1D !important;
+      background-color: #102A73 !important;
+      border-color: #102A73 !important;
       color: #FFFFFF !important;
     }
     .jm-client-layout .jm-client-content h2,
     .jm-client-layout .jm-client-content h3 { color: #171717; }
-    .jm-client-layout .jm-client-content a { color: #8F1D1D; }
+    .jm-client-layout .jm-client-content a { color: #102A73; }
     .jm-client-layout .jm-client-content input:focus,
     .jm-client-layout .jm-client-content select:focus,
     .jm-client-layout .jm-client-content textarea:focus {
-      outline-color: rgba(143,29,29,.35);
-      border-color: #8F1D1D;
+      outline-color: rgba(29,101,216,.35);
+      border-color: #102A73;
     }
 
     @media (max-width: 900px) {
@@ -7618,191 +7712,151 @@ if (typeof document !== "undefined") {
       .publicNav { position: static !important; }
     }
 
-    /* ============================================================
-       JM GESTION — DESIGN COMMUN POUR TOUS LES SECTEURS
-       Inspiration : tableau de bord CAT School fourni en référence.
-       Les fonctionnalités et les composants métier restent inchangés.
-       ============================================================ */
+    /* ===== IDENTITE VISUELLE JM GESTION ===== */
     .jm-client-layout {
-      --jm-primary: #D90D1D;
-      --jm-primary-hover: #B90B18;
-      --jm-primary-dark: #101D63;
-      --jm-primary-light: #E9EDFF;
-      display: flex !important;
-      min-height: 100vh;
-      background: #F2F4F9 !important;
-      color: #172554;
-      gap: 0 !important;
+      --jm-primary: #102A73;
+      --jm-primary-hover: #1D65D8;
+      --jm-primary-dark: #09164A;
+      --jm-primary-light: #E8EDFA;
+      background: #F2F4F8 !important;
+      color: #171717 !important;
     }
+
     .jm-client-layout .jm-client-sidebar {
-      background: linear-gradient(180deg, #08113F 0%, #101D63 55%, #080F35 100%) !important;
+      background: #09164A !important;
       color: #FFFFFF !important;
-      border-right: 1px solid rgba(255,255,255,.12) !important;
-      box-shadow: 8px 0 28px rgba(10,20,70,.12);
+      border-right: 1px solid #102A73 !important;
+      box-shadow: 8px 0 28px rgba(0,0,0,.12) !important;
     }
+
     .jm-client-layout .jm-client-topbar {
-      min-height: 140px;
-      margin: 24px 28px 18px !important;
-      padding: 30px !important;
+      background: linear-gradient(115deg, #09164A 0%, #102A73 72%, #453064 100%) !important;
+      color: #FFFFFF !important;
       border: 0 !important;
-      border-radius: 28px !important;
-      background:
-        radial-gradient(circle at 96% 20%, rgba(110,65,130,.62) 0 7%, transparent 7.2%),
-        radial-gradient(circle at 93% 24%, rgba(72,91,180,.42) 0 12%, transparent 12.2%),
-        linear-gradient(115deg, #101D63 0%, #10216E 68%, #29215D 100%) !important;
+    }
+
+    .jm-client-layout .jm-client-topbar,
+    .jm-client-layout .jm-client-topbar * {
       color: #FFFFFF !important;
-      box-shadow: 0 12px 30px rgba(15,29,99,.12);
     }
-    .jm-client-layout .jm-client-topbar h1,
-    .jm-client-layout .jm-client-topbar-title {
-      color: #FFFFFF !important;
-      font-size: clamp(25px, 2.2vw, 36px) !important;
-      font-weight: 850 !important;
-      letter-spacing: -.6px;
-    }
-    .jm-client-layout .jm-client-topbar small,
-    .jm-client-layout .jm-client-topbar span,
-    .jm-client-layout .jm-client-topbar p {
-      color: rgba(255,255,255,.78) !important;
-    }
-    .jm-client-layout .jm-client-content,
-    .jm-client-layout .jm-client-main,
-    .jm-client-layout .jm-client-layout-content {
-      background: #F2F4F9 !important;
-    }
+
     .jm-client-layout .jm-client-content {
-      padding: 0 28px 32px !important;
+      color: #171717 !important;
     }
-    .jm-client-layout .jm-sidebar-group-button {
-      color: #FFFFFF !important;
-      background: rgba(255,255,255,.045) !important;
-      border: 1px solid rgba(255,255,255,.10) !important;
-      border-radius: 20px !important;
-      margin: 6px 0 !important;
-      padding: 14px !important;
+
+    .jm-client-layout .jm-client-content h1,
+    .jm-client-layout .jm-client-content h2,
+    .jm-client-layout .jm-client-content h3 {
+      color: #171717 !important;
     }
-    .jm-client-layout .jm-sidebar-item {
-      color: #F1F3FF !important;
-      background: transparent !important;
-      border: 1px solid transparent !important;
-      border-radius: 15px !important;
-      margin: 4px 0 !important;
-      padding: 13px !important;
-      transition: background .18s ease, transform .18s ease;
+
+    .jm-client-layout .jm-client-content a {
+      color: #102A73;
     }
-    .jm-client-layout .jm-sidebar-item:hover,
-    .jm-client-layout .jm-sidebar-group-button:hover {
-      color: #FFFFFF !important;
-      background: rgba(255,255,255,.11) !important;
+
+    .jm-client-layout .jm-client-content table th {
+      background: #E8EDFA !important;
+      color: #171717 !important;
     }
-    .jm-client-layout .jm-sidebar-item-active,
-    .jm-client-layout .jm-sidebar-dashboard-button {
-      color: #FFFFFF !important;
-      background: #D90D1D !important;
-      border-color: #D90D1D !important;
-      border-radius: 16px !important;
-      box-shadow: 0 8px 20px rgba(217,13,29,.22) !important;
-    }
-    .jm-client-layout .jm-client-content > *,
-    .jm-client-layout .jm-content > * {
-      max-width: 100%;
-    }
-    .jm-client-layout .jm-client-content section,
-    .jm-client-layout .jm-client-content .jm-card,
-    .jm-client-layout .jm-client-content .card,
-    .jm-client-layout .jm-client-content [class*="stat-card"],
-    .jm-client-layout .jm-client-content [class*="StatCard"] {
-      border-radius: 24px !important;
-    }
-    .jm-client-layout .jm-client-content .jm-card,
-    .jm-client-layout .jm-client-content .card,
-    .jm-client-layout .jm-client-content [class*="stat-card"] {
-      border: 1px solid #E1E6F0 !important;
-      background: #FFFFFF !important;
-      box-shadow: 0 10px 28px rgba(21,35,85,.055) !important;
-    }
-    .jm-client-layout .jm-client-content button,
-    .jm-client-layout .jm-client-content .jm-btn {
-      border-radius: 14px;
-      font-weight: 750;
-      transition: transform .16s ease, box-shadow .16s ease;
-    }
-    .jm-client-layout .jm-client-content button:hover,
-    .jm-client-layout .jm-client-content .jm-btn:hover {
-      transform: translateY(-1px);
-    }
-    .jm-client-layout .jm-client-content .jm-primary-button,
-    .jm-client-layout .jm-client-content button[data-variant="primary"] {
-      background: #D90D1D !important;
-      border-color: #D90D1D !important;
+
+    .jm-client-layout .jm-client-content button[class*="primary"],
+    .jm-client-layout .jm-client-content .btn-primary {
+      background: #102A73 !important;
+      border-color: #102A73 !important;
       color: #FFFFFF !important;
     }
-    .jm-client-layout .jm-client-content input,
-    .jm-client-layout .jm-client-content select,
-    .jm-client-layout .jm-client-content textarea {
-      min-height: 42px;
-      border: 1px solid #DDE3EF !important;
-      border-radius: 12px !important;
-      background: #FFFFFF !important;
-    }
+
     .jm-client-layout .jm-client-content input:focus,
     .jm-client-layout .jm-client-content select:focus,
     .jm-client-layout .jm-client-content textarea:focus {
-      border-color: #D90D1D !important;
-      box-shadow: 0 0 0 3px rgba(217,13,29,.10) !important;
-      outline: none !important;
-    }
-    .jm-client-layout .jm-client-content table {
-      width: 100%;
-      border-collapse: separate !important;
-      border-spacing: 0;
-      overflow: hidden;
-      border-radius: 16px;
-    }
-    .jm-client-layout .jm-client-content th {
-      background: #EEF1FA !important;
-      color: #18245B !important;
-      font-weight: 800;
-    }
-    .jm-client-layout .jm-client-content td,
-    .jm-client-layout .jm-client-content th {
-      border-color: #E5E9F2 !important;
-      padding: 12px 14px;
-    }
-    .jm-client-layout .jm-client-content h2,
-    .jm-client-layout .jm-client-content h3 {
-      color: #101D63;
-      font-weight: 800;
-    }
-    .jm-client-layout .jm-client-content a {
-      color: #1D65D8;
-    }
-    .jm-client-layout button:focus-visible,
-    .jm-client-layout a:focus-visible {
-      outline: 3px solid rgba(217,13,29,.30) !important;
-      outline-offset: 2px;
-    }
-    @media (max-width: 900px) {
-      .jm-client-layout .jm-client-topbar {
-        margin: 16px 16px 14px !important;
-        padding: 22px !important;
-        min-height: 110px;
-      }
-      .jm-client-layout .jm-client-content {
-        padding: 0 16px 24px !important;
-      }
-    }
-    @media (max-width: 650px) {
-      .jm-client-layout .jm-client-topbar {
-        margin: 12px !important;
-        padding: 20px !important;
-        border-radius: 20px !important;
-      }
-      .jm-client-layout .jm-client-content {
-        padding: 0 12px 20px !important;
-      }
+      border-color: #102A73 !important;
+      outline-color: #102A73 !important;
     }
 
+    /* ===== MENU MOBILE JM GESTION ===== */
+    .jm-mobile-menu-toggle {
+      display: none !important;
+    }
+      .jm-client-layout .jm-phone-menu-toggle {
+  position: fixed !important;
+  top: 10px !important;
+  left: 10px !important;
+  z-index: 1300 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 13px;
+  color: #FFFFFF !important;
+  background: #102A73 !important;
+  border: 1px solid rgba(255,255,255,.2) !important;
+  border-radius: 12px !important;
+  cursor: pointer;
+}
+
+    .jm-mobile-sidebar-backdrop {
+      display: none;
+    }
+
+    @media (max-width: 650px) {
+      .jm-client-layout {
+        display: block !important;
+      }
+
+      .jm-client-layout .jm-client-sidebar {
+        position: fixed !important;
+        inset: 0 auto 0 0 !important;
+        z-index: 1200 !important;
+        width: min(310px, 86vw) !important;
+        min-width: 0 !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        overflow-y: auto !important;
+        transform: translateX(-105%);
+        transition: transform .25s ease, visibility .25s ease;
+        visibility: hidden;
+      }
+
+      .jm-client-layout .jm-client-sidebar.is-open {
+        transform: translateX(0);
+        visibility: visible;
+      }
+
+      .jm-client-layout .jm-mobile-sidebar-backdrop {
+        display: block !important;
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 1190 !important;
+        width: 100% !important;
+        height: 100% !important;
+        background: rgba(0,0,0,.58) !important;
+        border: 0 !important;
+        padding: 0 !important;
+      }
+
+      .jm-client-layout .jm-mobile-menu-toggle {
+              position: fixed !important;
+        top: 10px !important;
+        left: 10px !important;
+        z-index: 1300 !important;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 9px 13px;
+        color: #FFFFFF !important;
+        background: #102A73 !important;
+        border: 1px solid rgba(255,255,255,.2) !important;
+        border-radius: 12px !important;
+        cursor: pointer;
+      }
+
+          .jm-client-layout .jm-client-topbar {
+        display: none !important;
+      }
+    }
   `
 
   if (!style.isConnected) document.head.appendChild(style)

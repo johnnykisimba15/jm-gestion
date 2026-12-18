@@ -1,4 +1,4 @@
-
+﻿
 import {
   useState,
   type CSSProperties,
@@ -129,19 +129,19 @@ export default function Login({ onBack }: LoginProps) {
   }
 
   const activities = [
-    ["🎓", "École"],
-    ["🎓", "Université"],
+    ["\uD83C\uDF93", "École"],
+    ["\uD83C\uDF93", "Université"],
     ["⌂", "Guest-house"],
-    ["🍴", "Restaurant"],
+    ["\uD83C\uDF74", "Restaurant"],
     ["▣", "Boutique"],
-    ["🧺", "Pressing"],
+    ["\uD83E\uDDFA", "Pressing"],
     ["+", "Plus d'activités"],
   ]
 
   return (
     <div style={loginStyles.page}>
-      <div style={loginStyles.shell}>
-        <aside style={loginStyles.hero}>
+      <div className="jm-login-shell" style={loginStyles.shell}>
+        <aside className="jm-login-hero" style={loginStyles.hero}>
           <div style={loginStyles.heroGlow} />
 
           <div style={loginStyles.heroTop}>
@@ -424,6 +424,27 @@ export default function Login({ onBack }: LoginProps) {
           </div>
         </main>
       </div>
+
+      <style>{`
+        @media (max-width: 650px) {
+          .jm-login-shell {
+            display: block !important;
+            width: 100% !important;
+            min-height: 100dvh !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 12px !important;
+          }
+          .jm-login-hero { display: none !important; }
+          .jm-login-shell > main {
+            width: 100% !important;
+            min-height: calc(100dvh - 24px) !important;
+            border-radius: 18px !important;
+            padding: 24px 18px !important;
+            box-sizing: border-box !important;
+          }
+        }
+      `}</style>
 
       <footer style={loginStyles.footer}>
         © {new Date().getFullYear()} JM GESTION •

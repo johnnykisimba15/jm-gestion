@@ -754,7 +754,7 @@ export default function TablesTerrasse({
           <p>Aucune table ne correspond à la recherche.</p>
         ) : (
           <div style={styles.tableWrap}>
-            <table style={styles.table}>
+            <table className="jm-tables-mobile-card" style={styles.table}>
               <thead>
                 <tr>
                   <th style={styles.th}>Table</th>

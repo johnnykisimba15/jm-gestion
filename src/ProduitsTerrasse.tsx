@@ -639,7 +639,7 @@ export default function ProduitsTerrasse({
           <p>Aucun produit ne correspond à la recherche.</p>
         ) : (
           <div style={styles.tableWrap}>
-            <table style={styles.table}>
+            <table className="jm-mobile-card-table jm-products-table" style={styles.table}>
               <thead>
                 <tr>
                   <th style={styles.th}>Produit</th>

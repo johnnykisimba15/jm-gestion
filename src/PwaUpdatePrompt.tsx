@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 export default function PwaUpdatePrompt() {
   const [isUpdating, setIsUpdating] = useState(false)
   const [updateError, setUpdateError] = useState('')
-  const intervalRef = useRef<number | null>(null)
+  const [dismissed, setDismissed] = useState(false)
+
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null)
 
   const {
     needRefresh: [needRefresh],
@@ -13,30 +15,46 @@ export default function PwaUpdatePrompt() {
     immediate: true,
 
     onRegisteredSW(_swScriptUrl, registration) {
-      if (!registration) return
-
-      if (intervalRef.current !== null) {
-        window.clearInterval(intervalRef.current)
+      if (registration) {
+        registrationRef.current = registration
       }
-
-      // Vérifier les nouvelles versions toutes les heures.
-      intervalRef.current = window.setInterval(() => {
-        if (navigator.onLine) {
-          registration.update().catch((error) => {
-            console.error('Erreur de vérification PWA :', error)
-          })
-        }
-      }, 60 * 60 * 1000)
     },
   })
 
+  const checkForUpdate = useCallback(() => {
+    const registration = registrationRef.current
+
+    if (!registration || !navigator.onLine) return
+
+    registration.update().catch((error) => {
+      console.error('Erreur de vérification PWA :', error)
+    })
+  }, [])
+
   useEffect(() => {
-    return () => {
-      if (intervalRef.current !== null) {
-        window.clearInterval(intervalRef.current)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate()
       }
     }
-  }, [])
+
+    const handleOnline = () => {
+      checkForUpdate()
+    }
+
+    const interval = window.setInterval(() => {
+      checkForUpdate()
+    }, 15 * 60 * 1000)
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('online', handleOnline)
+
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [checkForUpdate])
 
   const handleUpdate = async () => {
     setIsUpdating(true)
@@ -53,130 +71,94 @@ export default function PwaUpdatePrompt() {
     }
   }
 
-  if (!needRefresh) {
+  if (!needRefresh || dismissed) {
     return null
   }
 
   return (
     <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="pwa-update-title"
-      aria-describedby="pwa-update-description"
+      role="status"
+      aria-live="polite"
       style={{
         position: 'fixed',
-        inset: 0,
+        left: 16,
+        right: 16,
+        bottom: 'max(16px, env(safe-area-inset-bottom))',
         zIndex: 999999,
         display: 'flex',
-        alignItems: 'center',
         justifyContent: 'center',
-        padding: 20,
-        background: 'rgba(0, 0, 0, 0.82)',
         fontFamily: 'Arial, sans-serif',
       }}
     >
       <div
         style={{
           width: '100%',
-          maxWidth: 440,
-          padding: 28,
-          borderRadius: 16,
+          maxWidth: 480,
+          padding: 18,
+          borderRadius: 14,
           background: '#FFFFFF',
           color: '#222222',
-          textAlign: 'center',
-          boxShadow: '0 12px 40px rgba(0,0,0,0.30)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.24)',
+          border: '1px solid #E5E5E5',
         }}
       >
-        <div
-          style={{
-            fontSize: 38,
-            marginBottom: 14,
-          }}
-        >
-          ↻
-        </div>
-
-        <strong
-          id="pwa-update-title"
-          style={{
-            display: 'block',
-            fontSize: 21,
-            marginBottom: 14,
-          }}
-        >
-          Mise à jour obligatoire
+        <strong style={{ display: 'block', fontSize: 16, marginBottom: 8 }}>
+          Nouvelle version disponible
         </strong>
 
-        <p
-          id="pwa-update-description"
-          style={{
-            fontSize: 15,
-            lineHeight: 1.6,
-            margin: '0 0 20px',
-          }}
-        >
-          Une nouvelle version de JM GESTION est disponible.
-          Pour continuer à utiliser l'application, veuillez effectuer
-          la mise à jour.
+        <p style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 14px' }}>
+          Une nouvelle version de JM GESTION est téléchargée et prête.
+          Vous pouvez continuer votre travail et redémarrer l'application
+          au moment qui vous convient.
         </p>
 
         {updateError && (
-          <p
-            role="alert"
-            style={{
-              color: '#B42318',
-              fontSize: 13,
-              marginBottom: 16,
-            }}
-          >
+          <p role="alert" style={{ color: '#B42318', fontSize: 13 }}>
             {updateError}
           </p>
         )}
 
-        {!navigator.onLine && (
-          <p
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleUpdate}
+            disabled={isUpdating || !navigator.onLine}
             style={{
-              color: '#8A5A00',
-              fontSize: 13,
-              marginBottom: 16,
+              flex: 1,
+              minWidth: 160,
+              background: isUpdating ? '#777777' : '#8F1D1D',
+              color: '#FFFFFF',
+              border: 0,
+              borderRadius: 8,
+              padding: '12px 14px',
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: isUpdating ? 'wait' : 'pointer',
             }}
           >
-            Vérifiez votre connexion Internet si le téléchargement
-            de la mise à jour n'est pas encore terminé.
-          </p>
-        )}
+            {isUpdating ? 'Redémarrage...' : 'Mettre à jour'}
+          </button>
 
-        <button
-          type="button"
-          onClick={handleUpdate}
-          disabled={isUpdating}
-          style={{
-            width: '100%',
-            background: isUpdating ? '#777777' : '#8F1D1D',
-            color: '#FFFFFF',
-            border: 0,
-            borderRadius: 9,
-            padding: '14px 18px',
-            fontSize: 15,
-            fontWeight: 700,
-            cursor: isUpdating ? 'wait' : 'pointer',
-            opacity: isUpdating ? 0.8 : 1,
-          }}
-        >
-          {isUpdating
-            ? 'Mise à jour en cours...'
-            : 'Mettre à jour maintenant'}
-        </button>
-
-        <p
-          style={{
-            fontSize: 12,
-            color: '#777777',
-            margin: '16px 0 0',
-          }}
-        >
-          Veuillez patienter pendant le redémarrage de JM GESTION.
-        </p>
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            disabled={isUpdating}
+            style={{
+              flex: 1,
+              minWidth: 120,
+              background: '#F1F1F1',
+              color: '#333333',
+              border: '1px solid #DDDDDD',
+              borderRadius: 8,
+              padding: '12px 14px',
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Plus tard
+          </button>
+        </div>
       </div>
     </div>
   )
